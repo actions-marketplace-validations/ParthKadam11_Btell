@@ -1,9 +1,19 @@
 {
+  "settings": {
+    "otel.exporter": "otlp-http",
+    "otel.trace_exporter": "otlp-http",
+    "otel.metrics_exporter": "otlp-http",
+    "otel.log_user_prompt": "true",
+    "approval_policy": "never",
+    "sandbox": "workspace-write",
+    "features.multi_agent": "true",
+    "windows.sandbox": "unelevated"
+  },
   "agent": "codex-cli",
-  "agent_version": "0.167.1",
+  "agent_version": "0.180.0",
   "scenario": "sub-agent",
   "platform": "win32",
-  "captured_at": "2026-12-27T19:37:21Z",
+  "captured_at": "2026-12-29T11:44:53Z",
   "exit_code": 0,
   "timed_out": false,
   "requests": [
@@ -29,35 +39,21 @@
       "available_tools": [
         "exec_command",
         "write_stdin",
-        "request_user_input",
+        "message_user.request_user_input",
         "view_image",
+        "list_agent_models",
         "multi_agent_v1.close_agent",
         "multi_agent_v1.resume_agent",
         "multi_agent_v1.send_input",
         "multi_agent_v1.spawn_agent",
         "multi_agent_v1.wait_agent",
-        "get_goal",
-        "create_goal",
-        "update_goal"
+        "goals.create_goal",
+        "goals.get_goal",
+        "goals.update_goal"
       ]
     },
     {
       "index": 2,
-      "role": "child",
-      "path": "/responses",
-      "status": 200,
-      "response": {
-        "text": "BTELL_CHILD_DONE"
-      },
-      "tool_results": [],
-      "usage": {
-        "input": 1,
-        "output": 1,
-        "cache_read": 0
-      }
-    },
-    {
-      "index": 3,
       "role": "parent",
       "path": "/responses",
       "status": 200,
@@ -66,14 +62,29 @@
         "namespace": "multi_agent_v1",
         "args": {
           "targets": [
-            "01a2b901-d877-7c30-aafc-94fb61dcf1a8"
+            "01a2c19e-00a6-7e41-83d5-1da1c1cb3e7e"
           ],
           "timeout_ms": 10000
         }
       },
       "tool_results": [
-        "{\"agent_id\":\"01a2b901-d877-7c30-aafc-94fb61dcf1a8\",\"nickname\":\"Sagan\"}"
+        "{\"agent_id\":\"01a2c19e-00a6-7e41-83d5-1da1c1cb3e7e\",\"nickname\":\"Ptolemy\"}"
       ],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      }
+    },
+    {
+      "index": 3,
+      "role": "child",
+      "path": "/responses",
+      "status": 200,
+      "response": {
+        "text": "BTELL_CHILD_DONE"
+      },
+      "tool_results": [],
       "usage": {
         "input": 1,
         "output": 1,
@@ -89,8 +100,8 @@
         "text": "done"
       },
       "tool_results": [
-        "{\"agent_id\":\"01a2b901-d877-7c30-aafc-94fb61dcf1a8\",\"nickname\":\"Sagan\"}",
-        "{\"status\":{\"01a2b901-d877-7c30-aafc-94fb61dcf1a8\":{\"completed\":\"BTELL_CHILD_DONE\"}},\"timed_out\":false}"
+        "{\"agent_id\":\"01a2c19e-00a6-7e41-83d5-1da1c1cb3e7e\",\"nickname\":\"Ptolemy\"}",
+        "{\"status\":{\"01a2c19e-00a6-7e41-83d5-1da1c1cb3e7e\":{\"completed\":\"BTELL_CHILD_DONE\"}},\"timed_out\":false}"
       ],
       "usage": {
         "input": 1,
@@ -99,9 +110,11 @@
       }
     }
   ],
+  "usage_convention": "input includes cache_read",
   "endpoint": {
     "command": "",
     "files": {},
-    "mcp_calls": []
-  }
+    "command_output": []
+  },
+  "redacted_local_identifiers": 5
 }

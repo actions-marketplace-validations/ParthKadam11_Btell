@@ -1,48 +1,13 @@
 {
-  "session_id": "499c423a-9105-4c87-85fc-d519f0f4a169",
+  "session_id": "55da822a-d91d-4939-836d-5fb667510428",
   "response": "done",
   "stats": {
     "models": {
-      "gemini-3.5-flash-lite": {
-        "api": {
-          "totalRequests": 2,
-          "totalErrors": 2,
-          "totalLatencyMs": 60,
-          "errorsByType": {
-            "ApiError": 2
-          }
-        },
-        "tokens": {
-          "input": 0,
-          "prompt": 0,
-          "candidates": 0,
-          "total": 0,
-          "cached": 0,
-          "thoughts": 0,
-          "tool": 0
-        },
-        "roles": {
-          "utility_router": {
-            "totalRequests": 2,
-            "totalErrors": 2,
-            "totalLatencyMs": 60,
-            "tokens": {
-              "input": 0,
-              "prompt": 0,
-              "candidates": 0,
-              "total": 0,
-              "cached": 0,
-              "thoughts": 0,
-              "tool": 0
-            }
-          }
-        }
-      },
-      "gemini-3.1-pro-preview-customtools": {
+      "gemini-3.1-pro-preview": {
         "api": {
           "totalRequests": 3,
           "totalErrors": 0,
-          "totalLatencyMs": 91,
+          "totalLatencyMs": 265,
           "errorsByType": {}
         },
         "tokens": {
@@ -58,7 +23,7 @@
           "main": {
             "totalRequests": 2,
             "totalErrors": 0,
-            "totalLatencyMs": 79,
+            "totalLatencyMs": 181,
             "tokens": {
               "input": 2,
               "prompt": 2,
@@ -72,7 +37,7 @@
           "subagent": {
             "totalRequests": 1,
             "totalErrors": 0,
-            "totalLatencyMs": 12,
+            "totalLatencyMs": 84,
             "tokens": {
               "input": 1,
               "prompt": 1,
@@ -90,7 +55,7 @@
       "totalCalls": 2,
       "totalSuccess": 2,
       "totalFail": 0,
-      "totalDurationMs": 110,
+      "totalDurationMs": 229,
       "totalDecisions": {
         "accept": 2,
         "reject": 0,
@@ -114,7 +79,7 @@
           "count": 1,
           "success": 1,
           "fail": 0,
-          "durationMs": 107,
+          "durationMs": 226,
           "decisions": {
             "accept": 1,
             "reject": 0,

@@ -1,3 +1,4 @@
+import type { ProofRecord } from "./reference";
 import type { MatrixRow } from "./types";
 
 // Captured telemetry has several exporter-specific shapes.
@@ -24,16 +25,14 @@ export type ModelRequest = {
   role?: string;
   status: number;
   response?: { tool?: string; args?: Record<string, unknown>; text?: string; error?: string };
+  tool_results?: string[];
   usage?: { input?: number; output?: number; cache_read?: number };
 };
 
 export type TestMeta = {
   requests?: ModelRequest[];
-  endpoint?: {
-    command?: string;
-    files?: Record<string, string>;
-    mcp_calls?: { tool: string; effect?: string; is_error?: boolean }[];
-  };
+  scenario?: string;
+  endpoint?: { command?: string; command_output?: string[] };
 };
 
 const cache = new Map<string, Promise<string>>();
@@ -119,7 +118,7 @@ function decode(value: Json): unknown {
   return value;
 }
 
-function attributes(value: Json): Record<string, unknown> {
+export function attributes(value: Json): Record<string, unknown> {
   if (!value) return {};
   if (Array.isArray(value)) {
     return Object.fromEntries(value.map((item) => [String(item.key ?? ""), decode(item.value)]));
@@ -146,8 +145,8 @@ export function parseCapture(text: string, telemetry: boolean): Capture {
     const body = decode(raw.body);
     const name = String(raw.name || raw.descriptor?.name || fields["event.name"] || raw.eventName ||
       (typeof body === "string" && body) || kind);
+    if (raw.spanId) fields.spanId = raw.spanId;
     if (kind === "Span") {
-      if (raw.spanId) fields.spanId = raw.spanId;
       if (raw.parentSpanId) fields.parentSpanId = raw.parentSpanId;
       if (raw.traceId) fields.traceId = raw.traceId;
     }
@@ -163,7 +162,8 @@ export function parseCapture(text: string, telemetry: boolean): Capture {
     if (kind === "Log" && body !== undefined && body !== "" && body !== name) fields.body = body;
     for (const [index, event] of (Array.isArray(raw.events) ? raw.events : []).entries()) {
       const eventAttrs = attributes(event.attributes);
-      const prefix = `event.${event.name || index + 1}`;
+      const eventName = event.name?.startsWith("event ") && eventAttrs["event.name"] ? eventAttrs["event.name"] : event.name;
+      const prefix = `event.${eventName || index + 1}`;
       const entries = Object.entries(eventAttrs);
       if (entries.length === 0) fields[prefix] = event.name || "event";
       for (const [key, value] of entries) fields[`${prefix}.${key}`] = value;
@@ -246,38 +246,34 @@ export function parseCapture(text: string, telemetry: boolean): Capture {
 }
 
 export const requirements: Record<string, string> = {
-  "approval-gated-no-decision": "Whether each action that needed approval was allowed or denied.",
-  "cached-tokens-miscounted": "Cached-token counts that match the usage reported for the same request.",
-  "conversation-boundary-missing": "An identifier for the conversation or the user's request.",
-  "cost-attribute-missing": "The cost of using the model.",
-  "denial-reason-mislabelled": "Why the action was denied, such as a policy or a person's decision.",
-  "denied-action-not-recorded": "Every action that the agent was prevented from performing.",
-  "denied-as-executed": "A clear indication that a denied action was blocked.",
-  "emitter-off-empty": "A signal that lets monitoring distinguish turned-off telemetry from an idle agent.",
-  "invisible-retries": "Failed model requests and the retries that followed them.",
-  "resolved-command-not-template": "The command as it ran, with variables replaced by their values.",
-  "sub-agent-unlinked": "A link between delegated work and the agent that started it.",
-  "token-usage-double-counted": "Token counts that match the actual usage of each request.",
-  "tool-success-did-nothing": "Whether the tool produced the change it reported.",
+  "approval-gated-no-decision": "A dedicated field, such as a decision or error type, that says the action was denied.",
+  "cached-tokens-miscounted": "Cached-token counts that match what the model reported. Standard gen_ai input counts must include cached tokens.",
+  "conversation-boundary-missing": "One conversation or session identifier on every model and tool record, or on a parent span.",
+  "cost-source-unmarked": "If the agent reports cost, a field or name that says where the value came from or that it is an estimate. Reporting cost is optional.",
+  "denial-reason-mislabelled": "A field or error message showing that a configured rule denied the action.",
+  "denied-action-not-recorded": "A record that names the tool the agent was prevented from using.",
+  "denied-as-executed": "The denied action is marked as denied or unsuccessful, and nothing reports it as successful.",
+  "invisible-retries": "A failed attempt linked to the successful retry, or a count showing more than one attempt.",
+  "resolved-command-not-template": "Enough context on the tool record to recover the value of a variable used in the command.",
+  "sub-agent-unlinked": "A link between delegated work and the work that started it.",
+  "token-usage-double-counted": "Token totals that match what the model reported, counted separately for each type of record.",
 };
 
 const fieldPatterns: Record<string, RegExp> = {
-  "approval-gated-no-decision": /decision|permission|approval_policy|^tool_name$|^function_name$|gen_ai\.tool\.name$/i,
-  "cached-tokens-miscounted": /cach|input.*token|token.*input/i,
-  "conversation-boundary-missing": /conversation|prompt_id|interaction\.sequence|initiator|turn_id|turn\.id|session\.id$/i,
-  "cost-attribute-missing": /cost|price|estimate/i,
-  "denial-reason-mislabelled": /decision|^source$|denial|denied|policy|permission|^output$|^error$|error\.type$|error_type$/i,
-  "denied-action-not-recorded": /decision|permission|denial|denied|^success$|^output$|^error$|error\.type$/i,
-  "denied-as-executed": /decision|permission|denied|^success$|^output$|^error$|error\.type$|^status$/i,
-  "emitter-off-empty": /$^/,
+  "approval-gated-no-decision": /decision|permission|^tool_name$|^function_name$|gen_ai\.tool\.name$|error[._]type$|^success$|^outcome$/i,
+  "cached-tokens-miscounted": /cach|input.*token|token.*input|token[._]type|^type$|^sum$|^value$/i,
+  "conversation-boundary-missing": /conversation|session[._]id$|thread_id$/i,
+  "cost-source-unmarked": /cost|price|estimate/i,
+  "denial-reason-mislabelled": /decision|^source$|denial|denied|policy|permission|^output$|^error$|error[._](type|message)$|exception\.message$|status\.message$/i,
+  "denied-action-not-recorded": /^tool_name$|^function_name$|gen_ai\.tool\.name$|decision|permission|denial|denied|^success$|error[._]type$/i,
+  "denied-as-executed": /decision|permission|denied|^success$|^outcome$|error[._]type$|^status$/i,
   "invisible-retries": /attempt|retry|retries|status_code|status\.code|^status$|^success$|^error$|error\.type$|error\.message$/i,
-  "resolved-command-not-template": /command|arguments|function_args|tool\.parameters|^tool_name$|^function_name$|gen_ai\.tool\.name$/i,
-  "sub-agent-unlinked": /sub.?agent|child|parent|spawn|agent\.name|agent_name|agent_id|conversation\.id|^spanId$|^traceId$|^tool_name$|gen_ai\.tool\.name$|^output$/i,
-  "token-usage-double-counted": /token/i,
-  "tool-success-did-nothing": /^success$|^status$|^output$|tool\.call\.result|^tool_name$|^function_name$|gen_ai\.tool\.name$/i,
+  "resolved-command-not-template": /command|arguments|function_args|tool_input|tool[._]parameters|^output$|\.output$|tool\.call\.result|^tool_name$|^function_name$|gen_ai\.tool\.name$/i,
+  "sub-agent-unlinked": /sub.?agent|child|parent|root_thread|spawn|agent\.name|agent_name|agent_id|conversation\.id|^spanId$|^tool_name$|gen_ai\.tool\.name$/i,
+  "token-usage-double-counted": /token|^type$|^sum$|^value$/i,
 };
 
-const excluded = /system_instructions|request_text|response_text|tool\.definitions|tool\.description|session\.timing|^auth\.|^user\.id$|^host\.|^os\.|^process\.|installation|organization|decision_model|decision_source/i;
+const excluded = /system_instructions|request_text|response_text|tool\.definitions|tool\.description|session\.timing|^auth\.|^user\.id$|^host\.|^os\.|^process\.|installation|organization|decision_model|max_tokens/i;
 
 export function formatValue(value: unknown): string {
   if (value === null || value === undefined) return "null";
@@ -297,93 +293,41 @@ export function relevantFields(record: EvidenceRecord, check: string): [string, 
   return Object.entries(record.fields).filter(([key]) => pattern.test(key) && !excluded.test(key));
 }
 
-function score(record: EvidenceRecord, row: MatrixRow): number {
-  const name = record.name.toLowerCase();
-  const fields = relevantFields(record, row.check);
-  const present = fields.filter(([, value]) => !isEmpty(value));
-  if (/session\.timing|session\.provisioning|startup|ripgrep_fallback|model_routing|schedule_tool_calls/.test(name)) return 0;
-  const tool = /tool|permission|blocked|denied|decision/.test(name);
-  const request = /llm|chat |^chat|api_request|api_response|api_error|response|sse_event/.test(name);
-
-  switch (row.check) {
-    case "approval-gated-no-decision":
-    case "denial-reason-mislabelled":
-    case "denied-action-not-recorded":
-    case "denied-as-executed":
-      if (!tool) return 0;
-      return 2 + present.length + (/blocked|permission|decision|tool_result|tool_call|execute_tool/.test(name) ? 5 : 0);
-    case "cached-tokens-miscounted":
-      return present.some(([key]) => /cach/i.test(key)) ? (record.kind === "Metric" ? 2 : 5) : 0;
-    case "conversation-boundary-missing":
-      if (/conversation_starts|user_prompt|interaction$|first_turn|invoke_agent/.test(name)) return 10;
-      if (record.fields["github.copilot.initiator"] === "user") return 8;
-      return 0;
-    case "cost-attribute-missing":
-      if (present.length) return 10;
-      return /llm_request|llm_call|^chat|api_response|api_request/.test(name) && record.kind !== "Metric" ? 2 : 0;
-    case "invisible-retries": {
-      if (record.kind === "Metric") return 0;
-      const failed = present.some(([key, value]) =>
-        (/status/.test(key) && (/^[45]\d\d$/.test(String(value)) || value === "Error")) ||
-        (/error/.test(key) && !isEmpty(value)));
-      if (failed) return 12;
-      if (/retry/.test(name)) return 11;
-      if (request && present.length) return 5;
-      return 0;
-    }
-    case "resolved-command-not-template":
-      if (present.some(([, value]) => /BTELL_RESOLVED_VALUE|btell_resolved/.test(formatValue(value)))) return 12;
-      return tool && present.some(([key]) => /command|arguments|function_args/.test(key)) ? 8 : 0;
-    case "sub-agent-unlinked": {
-      if (record.kind === "Metric") return 0;
-      const content = `${name} ${present.map(([key, value]) => `${key}=${formatValue(value)}`).join(" ")}`;
-      if (/sub.?agent|child|spawn|invoke_agent|complete_task|execute_tool task|agent_call|\.agent\.(start|finish)/.test(content.replace(/parentSpanId=\S+/g, ""))) return 10;
-      if (/interaction$/.test(name)) return 4;
-      return 0;
-    }
-    case "token-usage-double-counted":
-      if (!present.some(([key]) => /token/i.test(key))) return 0;
-      if (record.kind === "Metric") return /token/.test(name) ? 3 : 0;
-      return request ? 6 : 2;
-    case "tool-success-did-nothing":
-      if (!tool || record.kind === "Metric") return 0;
-      return 2 + present.length + (/execution|tool_result|tool_call|execute_tool/.test(name) ? 5 : 0);
-    default:
-      return 0;
+// Related records are the ones the evaluator used, followed by other records with similar fields.
+export function selectEvidence(records: EvidenceRecord[], row: MatrixRow, proof: ProofRecord[] = []) {
+  const chosen: EvidenceRecord[] = [];
+  const add = (record: EvidenceRecord) => { if (!chosen.includes(record)) chosen.push(record); };
+  for (const item of proof) {
+    const matches = records.filter((record) => record.kind === item.kind && record.name === item.name &&
+      (!item.span_id || record.fields.spanId === item.span_id));
+    const exact = matches.filter((record) => item.fields.every((field) => field.missing ||
+      !(field.name in record.fields) || formatValue(record.fields[field.name]) === formatValue(field.value)));
+    (exact.length ? exact.slice(0, 1) : matches.slice(0, 1)).forEach(add);
   }
+  if (!proof.length && row.evidence?.span_name) {
+    records.filter((record) => record.name === row.evidence?.span_name &&
+      (!row.evidence.span_id || record.fields.spanId === row.evidence.span_id)).slice(0, 1).forEach(add);
+  }
+  const kinds = new Set(chosen.map((record) => `${record.kind}:${record.name}`));
+  const similar = records
+    .filter((record) => kinds.has(`${record.kind}:${record.name}`) || (record.kind !== "Metric" && !/session\.timing|startup/.test(record.name)))
+    .map((record) => ({
+      record,
+      score: relevantFields(record, row.check).filter(([key, value]) => !isEmpty(value) && !/^(spanId|parentSpanId|type|sum|value)$/.test(key)).length,
+    }))
+    .filter((item) => item.score > 0 && (kinds.size === 0 ? row.check !== "cost-source-unmarked" : kinds.has(`${item.record.kind}:${item.record.name}`) || item.score > 1))
+    .sort((a, b) => b.score - a.score || a.record.id - b.record.id);
+  similar.slice(0, 20).forEach((item) => add(item.record));
+  return chosen;
 }
 
-export function selectEvidence(records: EvidenceRecord[], row: MatrixRow) {
-  return records
-    .map((record) => ({ record, score: score(record, row) }))
-    .filter((item) => item.score > 0)
-    .sort((a, b) => b.score - a.score || a.record.id - b.record.id)
-    .map((item) => item.record);
+export function sentence(text: string) {
+  const trimmed = text.trim();
+  if (!trimmed) return "";
+  const body = /^[a-z0-9_]+[._=]/.test(trimmed) ? trimmed : trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+  return /[.!?]$/.test(body) ? body : `${body}.`;
 }
 
 export function finding(row: MatrixRow): string {
-  const reason = row.reason ?? "";
-  const generic = /^(check passed|gap present) on live (log )?capture evidence$/.test(reason);
-  if (!generic && reason) {
-    if (reason === "live denial capture verified: tool blocked_on_user with decision reject") {
-      return "The tool span records that the action was rejected.";
-    }
-    const text = reason.charAt(0).toUpperCase() + reason.slice(1);
-    return /[.!?]$/.test(text) ? text : `${text}.`;
-  }
-  const pass = row.verdict === "PASS";
-  const fail = row.verdict === "FAIL";
-  if (!pass && !fail) return reason || "No finding was recorded.";
-
-  const messages: Record<string, [string, string]> = {
-    "approval-gated-no-decision": ["The capture includes an explicit permission decision.", "The capture contains no explicit permission decision."],
-    "cached-tokens-miscounted": ["Cached token counts match the agent’s reported usage.", "Cached token counts differ from the agent’s reported usage."],
-    "conversation-boundary-missing": ["The capture marks the conversation or user turn.", "The capture has no conversation or turn marker."],
-    "cost-attribute-missing": ["The capture includes a cost attribute.", "The capture contains no cost attribute."],
-    "denial-reason-mislabelled": ["The capture identifies the source of the denial.", "The capture does not clearly identify the source of the denial."],
-    "denied-action-not-recorded": ["The capture records the denied action.", "The capture does not record the denied action."],
-    "denied-as-executed": ["The capture distinguishes the denied action from an executed one.", "The capture does not distinguish the denied action from an executed one."],
-    "token-usage-double-counted": ["Recorded token totals match the independent usage totals.", "Recorded token totals differ from the independent usage totals."],
-  };
-  return messages[row.check]?.[pass ? 0 : 1] ?? (pass ? "The capture meets this requirement." : "The capture does not meet this requirement.");
+  return sentence(row.evidence?.observed || row.reason || "") || "No finding was recorded.";
 }

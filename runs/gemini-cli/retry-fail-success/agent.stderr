@@ -4,39 +4,16 @@ YOLO mode is enabled. All tool calls will be automatically approved.
 The 'metricReader' option is deprecated. Please use 'metricReaders' instead.
 YOLO mode is enabled. All tool calls will be automatically approved.
 Ripgrep is not available. Falling back to GrepTool.
-Error generating content via API. Full report available at: C:\Users\swati\AppData\Local\Temp\caddy\gemini-client-error-generateJson-api-2026-12-27T19-37-20-617Z.json ModelNotFoundError: {}
-    at classifyGoogleError (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:331004:12)
-    at retryWithBackoff (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:331822:29)
-    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
-    at async BaseLlmClient._generateWithRetry (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:332118:14)
-    at async BaseLlmClient.generateJson (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:331996:20)
-    at async NumericalClassifierStrategy.route (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:382688:28)
-    at async CompositeStrategy.route (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:382761:26)
-    at async ModelRouterService.route (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:382925:18)
-    at async GeminiClient.processTurn (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:369813:24)
-    at async GeminiClient.sendMessageStream (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:369932:14) {
-  code: 404
-}
-[Routing] NumericalClassifierStrategy failed: Error: Failed to generate content: {}
-    at BaseLlmClient._generateWithRetry (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:332153:13)
-    at async BaseLlmClient.generateJson (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:331996:20)
-    at async NumericalClassifierStrategy.route (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:382688:28)
-    at async CompositeStrategy.route (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:382761:26)
-    at async ModelRouterService.route (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:382925:18)
-    at async GeminiClient.processTurn (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:369813:24)
-    at async GeminiClient.sendMessageStream (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:369932:14)
-    at async file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/gemini-MWEZKRBQ.js:14396:26
-    at async main (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/gemini-MWEZKRBQ.js:19941:5)
 Attempt 1 failed with status 500. Retrying with backoff... _ApiError: {"type":"error","error":{"type":"api_error","code":"server_error","message":"BTELL transient upstream failure","status":"INTERNAL"}}
-    at throwErrorIfNotOK (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:281499:24)
+    at throwErrorIfNotOK (file:///C:/Users/redacted-local/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:281499:24)
     at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
-    at async file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:281262:7
-    at async Models.generateContentStream (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:282358:16)
-    at async file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:335564:18
-    at async file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:303228:22
-    at async retryWithBackoff (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:331799:22)
-    at async GeminiChat.makeApiCallAndProcessStream (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:354266:28)
-    at async GeminiChat.streamWithRetries (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:353926:28)
-    at async Turn.run (file:///C:/Users/swati/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:355077:24) {
+    at async file:///C:/Users/redacted-local/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:281262:7
+    at async Models.generateContentStream (file:///C:/Users/redacted-local/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:282358:16)
+    at async file:///C:/Users/redacted-local/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:335564:18
+    at async file:///C:/Users/redacted-local/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:303228:22
+    at async retryWithBackoff (file:///C:/Users/redacted-local/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:331799:22)
+    at async GeminiChat.makeApiCallAndProcessStream (file:///C:/Users/redacted-local/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:354266:28)
+    at async GeminiChat.streamWithRetries (file:///C:/Users/redacted-local/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:353926:28)
+    at async Turn.run (file:///C:/Users/redacted-local/AppData/Local/Temp/caddy/opencode/clis-gemini/node_modules/@google/gemini-cli/bundle/chunk-PG6NRKGF.js:355077:24) {
   status: 500
 }

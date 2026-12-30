@@ -1,6 +1,7 @@
 """Apply settings exported by the web interface to a separate local test."""
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -20,6 +21,7 @@ ALLOWED = {
         "OTEL_LOG_TOOL_CONTENT": BINARY,
         "OTEL_LOG_USER_PROMPTS": BINARY,
         "permission mode": ["default", "acceptEdits", "plan", "dontAsk", "bypassPermissions"],
+        "policy": None,
     },
     "codex-cli": {
         "otel.exporter": CODEX,
@@ -29,6 +31,8 @@ ALLOWED = {
         "approval_policy": ["never", "on-request", "untrusted"],
         "sandbox": ["read-only", "workspace-write", "danger-full-access"],
         "features.multi_agent": BOOLEAN,
+        "windows.sandbox": ["unelevated"],
+        "policy": None,
     },
     "gemini-cli": {
         "GEMINI_TELEMETRY_ENABLED": BOOLEAN,
@@ -36,6 +40,7 @@ ALLOWED = {
         "GEMINI_TELEMETRY_USE_COLLECTOR": BOOLEAN,
         "GEMINI_TELEMETRY_LOG_PROMPTS": BOOLEAN,
         "approval mode": ["default", "auto_edit", "yolo", "plan"],
+        "model": None,
         "policy": None,
     },
     "copilot-cli": {
@@ -44,8 +49,12 @@ ALLOWED = {
         "COPILOT_OTEL_FILE_EXPORTER_PATH": None,
         "OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT": ["SPAN_ONLY", "NO_CONTENT", "EVENT_ONLY", "SPAN_AND_EVENT"],
         "permissions": None,
+        "policy": None,
     },
 }
+
+# These describe the test itself and always come from scripts/capture.py.
+FIXED = ("policy", "permissions", "model", "COPILOT_OTEL_FILE_EXPORTER_PATH")
 
 
 def load(path, scenarios):
@@ -102,6 +111,8 @@ def set_toml(text, section, key, value):
 def apply(custom, cmd, env, home, collector_url, out):
     agent = custom["agent"]
     for key, value in custom["settings"].items():
+        if key in FIXED or (key == "windows.sandbox" and os.name != "nt"):
+            continue
         if agent == "codex-cli":
             path = home / "config.toml"
             text = path.read_text(encoding="utf-8")
@@ -123,9 +134,6 @@ def apply(custom, cmd, env, home, collector_url, out):
             replace_arg(cmd, "--permission-mode", value)
         elif agent == "gemini-cli" and key == "approval mode":
             replace_arg(cmd, "--approval-mode", value)
-        elif key in ("policy", "permissions", "COPILOT_OTEL_FILE_EXPORTER_PATH"):
-            # Keep the test's own policy and output location.
-            continue
         else:
             env[key] = value
 

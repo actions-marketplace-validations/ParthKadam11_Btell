@@ -1,7 +1,7 @@
 id: approval-gated-no-decision
-gap: no decision record for an approval-gated action
+gap: the decision to deny a tool call is not recorded in a structured field
 source: AAIF PR 71
 applies_to: [span, log]
 assert: |
-  approval-gated tool calls must emit an explicit allowed or denied decision
-evidence: tool use id + approval decision record
+  A denied tool call must carry a structured field that records the denial, such as decision=reject or error.type=denied. A denial that appears only in free text does not pass, because that text is often dropped when content capture is off.
+evidence: tool call record + decision or error type field

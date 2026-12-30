@@ -31,8 +31,8 @@ jobs:
       - name: Gate a published capture that fails
         shell: bash
         run: |
-          if go run ./cmd/btell check --capture runs/codex-cli/smoke/otlp.json --fail-on FAIL; then
-            echo "expected --fail-on FAIL to reject the Codex smoke capture"
+          if go run ./cmd/btell check --capture runs/codex-cli/policy-denial --fail-on FAIL; then
+            echo "expected --fail-on FAIL to reject the Codex policy-denial capture"
             exit 1
           fi
           go run ./cmd/btell version

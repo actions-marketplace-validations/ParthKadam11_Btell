@@ -1,129 +1,151 @@
-// Command runner starts the capture-rig servers and reports run metadata.
+// Command runner builds the published matrix from archived captures.
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
-	"os/signal"
-	"path/filepath"
-	"syscall"
+	"path"
+	"strings"
 
-	"github.com/ParthKadam11/Btell/internal/runner"
+	"github.com/ParthKadam11/Btell/internal/checks"
+	"github.com/ParthKadam11/Btell/internal/matrix"
 )
 
-var errUsage = errors.New("usage: runner smoke | runner matrix")
+var (
+	errUsage            = errors.New("usage: runner matrix [--require-complete]")
+	errIncompleteMatrix = errors.New("matrix contains rows without a PASS or FAIL verdict")
+	errUnknownCheck     = errors.New("check has no evaluator")
+)
 
 const (
-	metadataFileMode    = 0o600
-	outputDirectoryMode = 0o750
+	matrixDirMode  = 0o750
+	matrixFileMode = 0o600
+	resultsPath    = "site/results.json"
 )
 
-type stubMetadata struct {
-	ModelURL string `json:"model_url"`
-	ToolsURL string `json:"tools_url"`
+var agents = []string{"claude-code", "codex-cli", "gemini-cli", "copilot-cli"}
+
+type matrixRow struct {
+	Agent        string          `json:"agent"`
+	AgentVersion string          `json:"agent_version,omitempty"`
+	Check        string          `json:"check"`
+	Verdict      matrix.Verdict  `json:"verdict"`
+	Capture      string          `json:"capture,omitempty"`
+	Reason       string          `json:"reason,omitempty"`
+	Evidence     matrix.Evidence `json:"evidence"`
+	Fix          string          `json:"fix,omitempty"`
+	Proof        *matrix.Proof   `json:"proof,omitempty"`
+	Reproduce    string          `json:"reproduce,omitempty"`
 }
 
 func main() {
-	err := run()
+	err := run(os.Args[1:])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
-	if len(os.Args) == 2 && os.Args[1] == "smoke" {
-		return runSmoke()
+func run(args []string) error {
+	command := strings.Join(args, " ")
+	if command != "matrix" && command != "matrix --require-complete" {
+		return errUsage
 	}
-	if len(os.Args) == 2 && os.Args[1] == "matrix" {
-		return writeMatrix()
+	rows, err := buildMatrix()
+	if err != nil {
+		return err
 	}
-	if len(os.Args) == 3 && os.Args[1] == "matrix" && os.Args[2] == "--require-complete" {
-		err := writeMatrix()
-		if err != nil {
-			return err
-		}
-		return requireCompleteMatrix()
+	err = writeMatrix(rows)
+	if err != nil {
+		return err
 	}
-	return errUsage
+	if command != "matrix" {
+		return requireComplete(rows)
+	}
+	return nil
 }
 
-func runSmoke() error {
-	listenConfig := net.ListenConfig{
-		Control:   nil,
-		KeepAlive: 0,
-		KeepAliveConfig: net.KeepAliveConfig{
-			Enable:   false,
-			Idle:     0,
-			Interval: 0,
-			Count:    0,
-		},
-	}
-	modelListener, err := listenConfig.Listen(context.Background(), "tcp", "127.0.0.1:0")
+func buildMatrix() ([]matrixRow, error) {
+	loaded, err := checks.LoadAll("checks")
 	if err != nil {
-		return fmt.Errorf("listen model server: %w", err)
+		return nil, err
 	}
-	toolsListener, err := listenConfig.Listen(context.Background(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		closeErr := modelListener.Close()
-		if closeErr != nil {
-			return errors.Join(fmt.Errorf("listen tools server: %w", err), fmt.Errorf("close model listener: %w", closeErr))
+	rows := make([]matrixRow, 0, len(loaded)*len(agents))
+	for _, check := range loaded {
+		if matrix.ScenarioFor(check.ID) == "" {
+			return nil, fmt.Errorf("%w: %s", errUnknownCheck, check.ID)
 		}
-		return fmt.Errorf("listen tools server: %w", err)
-	}
-
-	servers, err := runner.Start(modelListener, toolsListener)
-	if err != nil {
-		closeErr := errors.Join(modelListener.Close(), toolsListener.Close())
-		return errors.Join(fmt.Errorf("start servers: %w", err), closeErr)
-	}
-
-	outputDir, err := filepath.Abs(filepath.Join("runs", "claude-code", "smoke"))
-	if err != nil {
-		closeErr := servers.Close()
-		return errors.Join(fmt.Errorf("resolve output directory: %w", err), closeErr)
-	}
-
-	err = os.MkdirAll(outputDir, outputDirectoryMode)
-	if err != nil {
-		closeErr := servers.Close()
-		return errors.Join(fmt.Errorf("create output directory: %w", err), closeErr)
-	}
-
-	outputRoot, err := os.OpenRoot(outputDir)
-	if err != nil {
-		closeErr := servers.Close()
-		return errors.Join(fmt.Errorf("open output directory: %w", err), closeErr)
-	}
-	defer func() {
-		closeErr := outputRoot.Close()
-		if closeErr != nil {
-			return
+		for _, agent := range agents {
+			rows = append(rows, buildRow(agent, check.ID))
 		}
-	}()
+	}
+	return rows, nil
+}
 
-	metadata := stubMetadata{ModelURL: servers.ModelURL(), ToolsURL: servers.ToolsURL()}
-	metadataFile, err := outputRoot.OpenFile("stub.json", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, metadataFileMode)
+func readRun(name string) []byte {
+	root, err := os.OpenRoot("runs")
 	if err != nil {
-		closeErr := servers.Close()
-		return errors.Join(fmt.Errorf("create stub metadata: %w", err), closeErr)
+		return nil
 	}
-	encoder := json.NewEncoder(metadataFile)
-	encodeErr := encoder.Encode(metadata)
-	closeMetadataErr := metadataFile.Close()
-	if encodeErr != nil || closeMetadataErr != nil {
-		closeErr := servers.Close()
-		return errors.Join(encodeErr, closeMetadataErr, closeErr)
+	defer func() { _ = root.Close() }()
+	data, err := root.ReadFile(strings.TrimPrefix(name, "runs/"))
+	if err != nil {
+		return nil
 	}
+	return data
+}
 
-	stopChannel := make(chan os.Signal, 1)
-	signal.Notify(stopChannel, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(stopChannel)
-	<-stopChannel
+func buildRow(agent, check string) matrixRow {
+	scenario := matrix.ScenarioFor(check)
+	dir := path.Join("runs", agent, scenario)
+	capturePath, metaPath := dir+"/otlp.json", dir+"/meta.json"
+	row := matrixRow{
+		Agent: agent, Check: check, Verdict: matrix.VerdictCaptureFailed, Capture: capturePath,
+		Reproduce: fmt.Sprintf("python scripts/capture.py --agent %s --scenario %s --force", agent, scenario),
+	}
+	row.Evidence.Expected = matrix.ExpectedLine(check)
+	metaData := readRun(metaPath)
+	meta, ok := matrix.ParseMetadata(metaData)
+	if !ok || meta.Agent != agent || meta.Scenario != scenario {
+		row.Reason = "capture metadata is missing or does not match this agent and scenario"
+		row.Evidence.Observed = row.Reason
+		return row
+	}
+	row.AgentVersion = meta.AgentVersion
+	got, proof := matrix.EvaluateWithProof([]matrix.OwnFile{{Path: capturePath, Data: readRun(capturePath)}, {Path: metaPath, Data: metaData}}, check)
+	row.Verdict, row.Reason, row.Evidence, row.Fix, row.Proof = got.Verdict, got.Evidence.Observed, got.Evidence, got.Fix, proof
+	return row
+}
 
-	return servers.Close()
+func writeMatrix(rows []matrixRow) error {
+	err := os.MkdirAll("site", matrixDirMode)
+	if err != nil {
+		return fmt.Errorf("create site directory: %w", err)
+	}
+	data, err := json.MarshalIndent(encodeMatrix(rows), "", " ")
+	if err != nil {
+		return fmt.Errorf("encode results: %w", err)
+	}
+	err = os.WriteFile(resultsPath, append(data, '\n'), matrixFileMode)
+	if err != nil {
+		return fmt.Errorf("write results: %w", err)
+	}
+	return nil
+}
+
+func requireComplete(rows []matrixRow) error {
+	var incomplete []string
+	for _, row := range rows {
+		decided := row.Verdict == matrix.VerdictPass || row.Verdict == matrix.VerdictFail
+		optional := row.Verdict == matrix.VerdictNotEvaluated && matrix.Optional(row.Check)
+		if !decided && !optional {
+			incomplete = append(incomplete, fmt.Sprintf("%s/%s=%s", row.Agent, row.Check, row.Verdict))
+		}
+	}
+	if len(rows) == 0 || len(incomplete) > 0 {
+		return fmt.Errorf("%w: %s", errIncompleteMatrix, strings.Join(incomplete, ", "))
+	}
+	return nil
 }

@@ -1,8 +1,0 @@
-{
-    "agent":  "codex-cli",
-    "verdict":  "FAIL",
-    "capture":  "runs/codex-cli/emitter-off/codex.jsonl",
-    "scenario":  "emitter-off",
-    "reason":  "agent succeeded with no OTLP capture and no negative signal",
-    "agent_version":  "0.167.1"
-}

@@ -1,7 +1,0 @@
-id: emitter-off-empty
-gap: emitter off or absent yields empty record with no negative signal
-source: Kovrr 2026 report
-applies_to: [span, metric, log]
-assert: |
-  an absent emitter record must be distinguishable from an evaluated negative result
-evidence: emitter config + canary signal or explicit emitter-off metadata

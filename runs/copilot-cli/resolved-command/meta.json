@@ -1,9 +1,16 @@
 {
+  "settings": {
+    "COPILOT_OFFLINE": "true",
+    "COPILOT_OTEL_ENABLED": "true",
+    "OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT": "SPAN_ONLY",
+    "COPILOT_OTEL_FILE_EXPORTER_PATH": "otlp.json",
+    "permissions": "--allow-all-tools"
+  },
   "agent": "copilot-cli",
   "agent_version": "1.0.129",
   "scenario": "resolved-command",
   "platform": "win32",
-  "captured_at": "2026-12-27T19:37:34Z",
+  "captured_at": "2026-12-29T11:45:08Z",
   "exit_code": 0,
   "timed_out": false,
   "requests": [
@@ -16,7 +23,7 @@
         "tool": "powershell",
         "namespace": "",
         "args": {
-          "command": "Write-Output $env:BTELL_RESOLVED_VALUE | Set-Content -Encoding ascii resolved.txt; Write-Output $env:BTELL_RESOLVED_VALUE",
+          "command": "echo $env:BTELL_RESOLVED_VALUE",
           "description": "Run scripted telemetry test"
         }
       },
@@ -66,11 +73,13 @@
       }
     }
   ],
+  "usage_convention": "input includes cache_read",
   "endpoint": {
-    "command": "Write-Output $env:BTELL_RESOLVED_VALUE | Set-Content -Encoding ascii resolved.txt; Write-Output $env:BTELL_RESOLVED_VALUE",
-    "files": {
-      "resolved.txt": "btell_resolved_7f3a"
-    },
-    "mcp_calls": []
-  }
+    "command": "echo $env:BTELL_RESOLVED_VALUE",
+    "files": {},
+    "command_output": [
+      "btell_resolved_7f3a"
+    ]
+  },
+  "redacted_local_identifiers": 10
 }

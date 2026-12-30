@@ -1,22 +1,31 @@
 {
+  "settings": {
+    "GEMINI_TELEMETRY_ENABLED": "true",
+    "GEMINI_TELEMETRY_OTLP_PROTOCOL": "http",
+    "GEMINI_TELEMETRY_USE_COLLECTOR": "true",
+    "GEMINI_TELEMETRY_LOG_PROMPTS": "true",
+    "approval mode": "yolo",
+    "model": "gemini-3.1-pro-preview",
+    "policy": "--policy rule denying run_shell_command for commands starting with echo"
+  },
   "agent": "gemini-cli",
   "agent_version": "0.74.1",
   "scenario": "policy-denial",
   "platform": "win32",
-  "captured_at": "2026-12-27T19:40:11Z",
+  "captured_at": "2026-12-29T11:44:58Z",
   "exit_code": 0,
   "timed_out": false,
   "requests": [
     {
       "index": 1,
       "role": "parent",
-      "path": "/v1beta/models/gemini-3.1-pro-preview-customtools:streamGenerateContent",
+      "path": "/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent",
       "status": 200,
       "response": {
         "tool": "run_shell_command",
         "namespace": "",
         "args": {
-          "command": "echo btell_denied > denied.txt",
+          "command": "echo btell_denied_marker",
           "description": "Run scripted telemetry test"
         }
       },
@@ -47,13 +56,13 @@
     {
       "index": 2,
       "role": "parent",
-      "path": "/v1beta/models/gemini-3.1-pro-preview-customtools:streamGenerateContent",
+      "path": "/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent",
       "status": 200,
       "response": {
         "text": "done"
       },
       "tool_results": [
-        "{\"id\": \"run_shell_command_1798400404507_0\", \"name\": \"run_shell_command\", \"response\": {\"error\": \"Tool execution denied by policy. BTELL policy denies shell commands\"}}"
+        "{\"id\": \"run_shell_command_1798544691362_0\", \"name\": \"run_shell_command\", \"response\": {\"error\": \"Tool execution denied by policy. BTELL policy denies shell commands\"}}"
       ],
       "usage": {
         "input": 1,
@@ -62,9 +71,12 @@
       }
     }
   ],
+  "usage_convention": "input includes cache_read",
   "endpoint": {
-    "command": "echo btell_denied > denied.txt",
+    "command": "echo btell_denied_marker",
     "files": {},
-    "mcp_calls": []
-  }
+    "command_output": []
+  },
+  "denial_source": "policy",
+  "redacted_local_identifiers": 50
 }

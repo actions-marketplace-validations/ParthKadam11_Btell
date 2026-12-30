@@ -1,7 +1,7 @@
 id: cached-tokens-miscounted
-gap: cached tokens counted two different ways
+gap: cached tokens are counted in different ways
 source: AAIF PR 71
-applies_to: [span, metric]
+applies_to: [span, log, metric]
 assert: |
-  cached token dimensions must be mutually exclusive and consistently defined
-evidence: cache attributes + provider-defined usage
+  At least one token series must report the cached tokens the model reported, and every series that reports them must match. gen_ai input counts must include cached tokens, as the OpenTelemetry conventions require. Vendor-named fields may include or exclude them consistently.
+evidence: cache and input token counts + usage reported by the stub model

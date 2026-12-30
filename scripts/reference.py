@@ -1,4 +1,4 @@
-"""Generate offline evidence details, test conditions, and immutable result history."""
+"""Turn the evaluator's evidence into details for the site and keep an immutable result history."""
 
 import argparse
 import datetime
@@ -6,25 +6,9 @@ import hashlib
 import json
 import re
 import subprocess
-import sys
 from pathlib import Path
 
-sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from inspect_captures import attrs_of, documents, value_of
-
 ROOT = Path(__file__).resolve().parent.parent
-HISTORY = ROOT / "history"
-CLAUDE, CODEX, GEMINI, COPILOT = "claude-code", "codex-cli", "gemini-cli", "copilot-cli"
-OUTPUTS = {CLAUDE: "claude.json", CODEX: "codex.jsonl", GEMINI: "gemini.json", COPILOT: "copilot.json"}
-COMMANDS = [
-    "full_command", "resolved_command", "command", "command_line", "process.command",
-    "process.command_line", "process.command_args", "arguments", "tool_input",
-    "tool_parameters", "function_args", "gen_ai.tool.call.arguments",
-    "github.copilot.tool.parameters.command",
-]
-
-
 def normalize(data):
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data
@@ -80,163 +64,89 @@ def iso(value, nano=False):
         return ""
 
 
-def parse(data):
-    result, resources = [], {}
-    if not data:
-        return result, resources
+NAMES = {"claude-code": "Claude Code", "codex-cli": "Codex CLI", "gemini-cli": "Gemini CLI", "copilot-cli": "GitHub Copilot CLI"}
+SYSTEMS = {"win32": "Windows", "linux": "Linux", "darwin": "macOS"}
+NATIVE = {"status", "status.message", "spanId", "parentSpanId", "traceId", "value"}
 
-    def add(kind, raw):
-        if not isinstance(raw, dict):
-            return
-        fields = dict(attrs_of(raw.get("attributes")))
-        body = value_of(raw.get("body", ""))
-        name = raw.get("name") or fields.get("event.name") or (body if isinstance(body, str) else "") or kind
-        for key in ("spanId", "parentSpanId", "traceId"):
-            if raw.get(key):
-                fields[key] = raw[key]
-        status = raw.get("status")
-        if isinstance(status, dict) and status.get("code"):
-            fields["status"] = {1: "OK", 2: "Error"}.get(status["code"], status["code"]) if isinstance(status["code"], int) else status["code"]
-        for event in raw.get("events") or []:
-            if isinstance(event, dict):
-                for key, value in attrs_of(event.get("attributes")).items():
-                    label = f'event.{event.get("name", "event")}.{key}'
-                    fields.setdefault(label, []).append(value)
-        time = iso(raw.get("startTimeUnixNano") or raw.get("timeUnixNano") or raw.get("observedTimeUnixNano"), True)
-        time = time or iso(raw.get("startTime") or raw.get("hrTime") or raw.get("endTime"))
-        result.append({"kind": kind, "name": str(name), "fields": fields, "time": time})
+FINDINGS = {
+    "approval-gated-no-decision": ("{name} recorded the denial in a dedicated field.",
+                                   "{name} did not record the denial in a dedicated field."),
+    "denial-reason-mislabelled": ("{name} recorded that a configured rule denied the action.",
+                                  "{name} did not correctly record that a configured rule denied the action."),
+    "denied-action-not-recorded": ("{name} kept a record of the denied action.",
+                                   "{name} kept no usable record of the denied action."),
+    "denied-as-executed": ("{name} marked the denied action so it can be told apart from one that ran.",
+                           "{name} did not clearly mark the denied action as one that did not run."),
+    "resolved-command-not-template": ("The tool record from {name} shows the value the variable had.",
+                                      "The tool record from {name} does not show the value the variable had."),
+    "cached-tokens-miscounted": ("The cached-token counts from {name} match what the local model reported.",
+                                 "The cached-token counts from {name} are missing or do not match what the local model reported."),
+    "cost-source-unmarked": ("{name} reported a cost and said where it came from.",
+                             "{name} reported a cost without saying in the telemetry where the value came from."),
+    "token-usage-double-counted": ("Each set of token counts from {name} matches what the local model reported.",
+                                   "The token counts from {name} are missing or do not match what the local model reported."),
+    "conversation-boundary-missing": ("{name} recorded an identifier that groups all activity from this conversation.",
+                                      "Some activity from {name} cannot be grouped into this conversation."),
+    "invisible-retries": ("{name} recorded that the model request was retried.",
+                          "{name} did not clearly record that the model request was retried."),
+    "sub-agent-unlinked": ("You can trace the sub-agent's work back to the {name} work that started it.",
+                           "You cannot trace the sub-agent's work back to the {name} work that started it."),
+}
 
-    for doc in documents(decode(data)):
-        if not isinstance(doc, dict):
-            continue
-        for resource in (doc.get("resource") or {},):
-            resources.update(attrs_of(resource.get("attributes")))
-        for group, scope_key, item_key, kind in (
-            ("resourceSpans", "scopeSpans", "spans", "Span"),
-            ("resourceLogs", "scopeLogs", "logRecords", "Log"),
-            ("resourceMetrics", "scopeMetrics", "metrics", "Metric"),
-        ):
-            for resource in doc.get(group, []):
-                resources.update(attrs_of(resource.get("resource", {}).get("attributes")))
-                for scope in resource.get(scope_key, []):
-                    for item in scope.get(item_key, []):
-                        if kind == "Metric":
-                            add_metric(result, item)
-                        else:
-                            add(kind, item)
-        if not any(doc.get(k) for k in ("resourceSpans", "resourceLogs", "resourceMetrics")):
-            if doc.get("type") == "metric" or "dataPoints" in doc or "descriptor" in doc:
-                add_metric(result, doc)
-            elif doc.get("name"):
-                add("Log" if doc.get("type") == "log" else "Span", doc)
-    return result, resources
+USAGE = {
+    "approval-gated-no-decision": "Filter on the field shown here to count denied actions.",
+    "denial-reason-mislabelled": "Group denied actions by the source shown here.",
+    "denied-action-not-recorded": "Use these records to find actions the agent was prevented from performing.",
+    "denied-as-executed": "Leave out records marked this way when you count the tools that ran.",
+    "resolved-command-not-template": "Read the command and the output together. The command shows what the agent asked for, and the output shows the value used in this test.",
+    "cached-tokens-miscounted": "Read cached tokens from one of the record types shown here.",
+    "cost-source-unmarked": "Keep the cost source next to the amount when you report spending.",
+    "token-usage-double-counted": "Add up tokens from one record type only. Other record types and metrics repeat the same counts.",
+    "conversation-boundary-missing": "Group activity by the identifier shown here.",
+    "invisible-retries": "Use the fields shown here to find model requests that needed more than one attempt.",
+    "sub-agent-unlinked": "Follow the identifiers shown here to connect delegated work to the work that started it.",
+}
 
+WORKAROUNDS = {
+    "approval-gated-no-decision": "Collect denied actions from the agent's hooks or policy logs, or match the error text while content capture is on.",
+    "denial-reason-mislabelled": "Match the action to the agent's permission configuration or policy logs.",
+    "denied-action-not-recorded": "Collect denied actions from the agent's hooks or policy logs.",
+    "denied-as-executed": "Match these records to the agent's hooks or policy logs before counting them as executed.",
+    "resolved-command-not-template": "Match this tool call to process logs on the machine running the agent. Remove secrets and restrict access to those logs.",
+    "cached-tokens-miscounted": "Take cached-token counts from your provider's usage data or your model gateway.",
+    "cost-source-unmarked": "Treat this value as an estimate and compare it with your provider's bill before charging teams.",
+    "token-usage-double-counted": "Take usage totals from your provider's usage data or your model gateway.",
+    "conversation-boundary-missing": "Add your own identifier as a resource attribute when you start each agent session.",
+    "invisible-retries": "Look for failed requests in your model gateway or provider logs.",
+    "sub-agent-unlinked": "Record the link yourself in the hook or launcher that starts sub-agents.",
+}
 
-def add_metric(result, metric):
-    container = next((metric[k] for k in ("sum", "gauge", "histogram", "exponentialHistogram") if k in metric), metric)
-    name = metric.get("name") or (metric.get("descriptor") or {}).get("name") or "Metric"
-    for point in container.get("dataPoints", []):
-        fields = dict(attrs_of(point.get("attributes")))
-        for key in ("asInt", "asDouble", "value", "sum"):
-            if key in point:
-                fields["value"] = point[key]
-                break
-        result.append({"kind": "Metric", "name": name, "fields": fields,
-                       "time": iso(point.get("timeUnixNano"), True) or iso(point.get("endTime"))})
+NO_COST = "Estimate cost by multiplying token counts by your provider's rates, and label the result as an estimate."
 
-
-def num(value):
-    try:
-        return int(value)
-    except (ValueError, TypeError):
-        return 0
+NOTES = {
+    "approval-gated-no-decision": "This test covers a denial by a configured rule in a non-interactive run. Approvals given by a person are not tested.",
+    "resolved-command-not-template": "Keeping the original command is allowed. This test prints a harmless value, so the output can reveal it. A silent command such as rm -rf $TARGET needs an expanded command with secrets redacted, or a process ID that links to endpoint logs.",
+    "cost-source-unmarked": "No OpenTelemetry convention for cost exists yet. gen_ai.usage.cost.source comes from a proposal, pull request 443 in semantic-conventions-genai.",
+    "invisible-retries": "The failed response in this test reported no tokens, so this check does not show whether tokens from failed attempts are kept.",
+    "conversation-boundary-missing": "This test runs one conversation in one process. It does not cover resumed conversations.",
+}
 
 
-def field(record, key):
-    if key in record["fields"]:
-        return {"name": key, "value": record["fields"][key]}
-    return {"name": key, "missing": True}
+def sentence(text):
+    text = text.strip()
+    if not text:
+        return ""
+    if not re.match(r"[a-z0-9_]+[._=]", text):
+        text = text[0].upper() + text[1:]
+    return text if text[-1] in ".!?" else text + "."
 
 
-def proof(record, keys):
-    return {"kind": record["kind"], "name": record["name"],
-            "fields": [field(record, key) for key in dict.fromkeys(keys)]}
-
-
-def settings(agent, scenario, meta):
-    if meta.get("settings"):
-        return meta["settings"], "Recorded during capture"
-    off = scenario == "emitter-off"
-    dedicated = scenario not in ("smoke", "emitter-off")
-    if agent == CLAUDE:
-        values = {
-            "CLAUDE_CODE_ENABLE_TELEMETRY": "0" if off else "1",
-            "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "0" if off else "1",
-            "OTEL_TRACES_EXPORTER": "none" if off else "otlp",
-            "OTEL_LOGS_EXPORTER": "otlp" if dedicated else "none",
-            "OTEL_METRICS_EXPORTER": "none",
-            "OTEL_LOG_TOOL_DETAILS": "1",
-            "OTEL_LOG_TOOL_CONTENT": "1",
-        }
-        if dedicated:
-            values["OTEL_LOG_USER_PROMPTS"] = "1"
-        values["permission mode"] = "bypassPermissions" if dedicated else "dontAsk"
-    elif agent == CODEX:
-        values = {
-            "otel.exporter": "none" if off else "otlp-http",
-            "otel.trace_exporter": "none",
-            "otel.metrics_exporter": "none",
-            "otel.log_user_prompt": "true",
-            "approval_policy": "never",
-            "sandbox": "workspace-write" if dedicated else "read-only",
-        }
-        if dedicated:
-            values["features.multi_agent"] = "true"
-        if scenario == "smoke":
-            path = ROOT / "runs/codex-cli/smoke/codex-home/config.toml"
-            if path.exists():
-                return values, "Archived Codex configuration and capture script"
-    elif agent == GEMINI:
-        values = {"GEMINI_TELEMETRY_ENABLED": "false" if off else "true"}
-        if not off:
-            values.update({
-                "GEMINI_TELEMETRY_OTLP_PROTOCOL": "http",
-                "GEMINI_TELEMETRY_USE_COLLECTOR": "true",
-            })
-        if dedicated:
-            values["GEMINI_TELEMETRY_LOG_PROMPTS"] = "true"
-            values["approval mode"] = "yolo"
-        if scenario == "policy-denial":
-            values["policy"] = "Deny run_shell_command for echo btell_denied"
-    else:
-        values = {"COPILOT_OTEL_ENABLED": "false" if off else "true", "COPILOT_OFFLINE": "true"}
-        if not off:
-            values["COPILOT_OTEL_FILE_EXPORTER_PATH"] = "otlp.json"
-        if dedicated:
-            values["OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT"] = "SPAN_ONLY"
-        else:
-            values["permissions"] = '--allow-all-tools --deny-tool "powershell(rm -rf /tmp/fixture)"'
-    return values, "These settings come from the test script because they were not saved with this test"
-
-
-def usage_from_output(agent, docs):
-    if agent == CLAUDE and docs and isinstance(docs[0], dict):
-        u = docs[0].get("usage", {})
-        return {"input": num(u.get("input_tokens")), "output": num(u.get("output_tokens")),
-                "cache": num(u.get("cache_read_input_tokens")), "write": num(u.get("cache_creation_input_tokens"))}
-    if agent == CODEX:
-        for doc in reversed(docs):
-            if isinstance(doc, dict) and doc.get("type") == "turn.completed":
-                u = doc.get("usage", {})
-                return {"input": num(u.get("input_tokens")), "output": num(u.get("output_tokens")),
-                        "cache": num(u.get("cached_input_tokens")), "write": num(u.get("cache_write_input_tokens"))}
-    if agent == GEMINI and docs and isinstance(docs[0], dict):
-        models = docs[0].get("stats", {}).get("models", {}).values()
-        tokens = [m.get("tokens", {}) for m in models]
-        return {"input": sum(num(t.get("input")) for t in tokens),
-                "output": sum(num(t.get("candidates")) for t in tokens),
-                "cache": sum(num(t.get("cached")) for t in tokens)}
-    return {}
+def rule_for(check):
+    path = ROOT / "checks" / f"{check}.yaml"
+    if not path.is_file():
+        return ""
+    match = re.search(r"^assert: \|\n((?:[ \t]+.*\n?)+)", decode(path.read_bytes()).replace("\r\n", "\n"), re.M)
+    return " ".join(match.group(1).split()) if match else ""
 
 
 def sql_quote(value):
@@ -244,526 +154,100 @@ def sql_quote(value):
 
 
 def make_query(check, selected):
-    if not selected:
-        return ""
     groups = {}
     for record in selected:
-        key = (record["kind"], record["name"])
-        groups.setdefault(key, [])
+        keys = groups.setdefault((record["kind"], record["name"]), [])
         for f in record["fields"]:
-            if f["name"] not in groups[key]:
-                groups[key].append(f["name"])
+            if not f.get("missing") and not f["name"].startswith("event.") and f["name"] not in keys:
+                keys.append(f["name"])
     queries = []
     for (kind, name), keys in list(groups.items())[:3]:
+        if not keys:
+            continue
         columns = ["name"]
         for key in keys:
-            if key.startswith("event."):
-                continue
-            alias = re.sub(r"[^a-zA-Z0-9]+", "_", key).strip("_")
-            columns.append(f"attributes[{sql_quote(key)}] AS {alias}")
+            if key in NATIVE:
+                columns.append(key)
+            else:
+                alias = re.sub(r"[^a-zA-Z0-9]+", "_", key).strip("_")
+                columns.append(f"attributes[{sql_quote(key)}] AS {alias}")
         conditions = [f"kind = {sql_quote(kind)}", f"name = {sql_quote(name)}"]
-        if name == "codex.sse_event":
+        if name == "codex.sse_event" and any("token" in key for key in keys):
             conditions.append("attributes['event.kind'] = 'response.completed'")
-        if name == "codex.tool_result" and check == "sub-agent-unlinked":
-            conditions.append("attributes['tool_name'] = 'spawn_agent'")
         queries.append("SELECT " + ",\n       ".join(columns) + "\nFROM telemetry\nWHERE " + "\n  AND ".join(conditions) + ";")
     return "\n\n".join(queries)
 
 
-USAGE = {
-    "approval-gated-no-decision": "Use the permission field shown here to count which actions were allowed and which were denied.",
-    "denied-action-not-recorded": "Use these records to find actions that the agent was prevented from performing.",
-    "denied-as-executed": "Exclude denied actions when counting the tools that actually ran.",
-    "denial-reason-mislabelled": "Group denied actions by the recorded reason to see why they were blocked.",
-    "conversation-boundary-missing": "Use the identifiers shown here to group all activity from the same conversation or user request.",
-    "cost-attribute-missing": "Read the cost field from model-request records, and compare it with your provider's bill before charging teams for usage.",
-    "token-usage-double-counted": "Add up token counts only from the model-request records shown here. Parent records and other telemetry signals can repeat the same counts.",
-    "cached-tokens-miscounted": "Read cached-token counts from the model-request records shown here.",
-    "invisible-retries": "Use the shared identifier shown here to connect a failed request with its successful retry.",
-    "resolved-command-not-template": "Use the command field shown here to see which command the agent ran.",
-    "sub-agent-unlinked": "Follow the parent identifiers shown here to see which agent delegated this work.",
-    "tool-success-did-nothing": "Use the tool result to see what the tool reported, and confirm important changes in the system that received the request.",
-    "emitter-off-empty": "Check that each agent expected to send telemetry is reaching your collector.",
-}
-
-WORKAROUNDS = {
-    "approval-gated-no-decision": "Collect permission decisions from the agent's permission hooks or policy logs. The tool result shown here records the outcome of the action.",
-    "cost-attribute-missing": "Estimate the cost by multiplying the token counts shown here by your provider's rates. Label the result as an estimate.",
-    "denial-reason-mislabelled": "Use the session identifier to find the matching entry in the agent's permission or policy logs.",
-    "invisible-retries": "Check your model gateway for server errors during the same agent session to find out why the request was retried.",
-    "resolved-command-not-template": "If you need the full command, collect it from process logs on the machine running the agent. Remove secrets and restrict access to those logs.",
-    "tool-success-did-nothing": "Check the system that performed the action, such as its audit log or the file or record it created.",
-    "emitter-off-empty": "List the machines and agents that should send telemetry. Have the program that starts each agent send a separate periodic signal, and alert when that signal arrives without agent telemetry.",
-}
-
-NOTES = {
-    "resolved-command-not-template": "Full commands help investigators see what ran, but variables can contain secrets. Keeping the original variable names can protect those secrets.",
-    "tool-success-did-nothing": "This test used a tool that reported success without writing a file. An agent usually has to trust what an external tool reports.",
-    "emitter-off-empty": "Turning off telemetry is expected to stop the agent from sending data. A separate signal is usually needed to tell whether the agent is still running.",
-}
-
-
-def plain_finding(agent, check, passed, finding, selected, comparison):
-    """Explain the recorded result in everyday language, retaining the exact evidence below."""
-    fields = selected[0]["fields"] if selected else []
-    values = {f["name"]: f.get("value") for f in fields if not f.get("missing")}
-    names = {CLAUDE: "Claude Code", CODEX: "Codex CLI", GEMINI: "Gemini CLI", COPILOT: "GitHub Copilot CLI"}
-    name = names.get(agent, agent)
-
-    if check in ("approval-gated-no-decision", "denied-action-not-recorded", "denied-as-executed", "denial-reason-mislabelled"):
-        if agent == CLAUDE and values.get("decision") == "reject":
-            if check == "denial-reason-mislabelled" and values.get("source") == "unknown":
-                return "Claude Code recorded that the action was denied, but did not record who or what denied it."
-            if check == "denied-as-executed":
-                return "Claude Code marked the action as rejected, so it can be distinguished from an action that ran."
-            return "Claude Code recorded that the action was denied."
-        if agent == CODEX and "blocked by policy" in str(values.get("output", "")):
-            if check == "approval-gated-no-decision" and not passed:
-                return "Codex CLI recorded the blocked command in the tool result, but did not record a separate permission decision."
-            if check == "denied-as-executed":
-                return "Codex CLI marked the command as unsuccessful and recorded that a policy blocked it."
-            return "Codex CLI recorded that a policy blocked the command."
-        if agent == GEMINI and values.get("error_type") == "tool_not_registered":
-            return "Gemini CLI recorded a failed tool call because the shell tool was unavailable. It did not record a permission decision."
-        if agent == COPILOT and values.get("github.copilot.permission.result") == "denied-no-approval-rule-and-could-not-request-from-user":
-            return "GitHub Copilot CLI recorded that it denied the action because no approval rule applied and it could not ask the user."
-        if agent == COPILOT and check == "denied-as-executed" and values.get("error.type") == "denied":
-            return "GitHub Copilot CLI marked the tool call as denied, so it can be distinguished from an action that ran."
-
-    if check == "conversation-boundary-missing" and passed and selected:
-        return f"{name} recorded an identifier that lets you group activity from the same conversation."
-    if check == "cost-attribute-missing":
-        if passed:
-            costs = [f for f in fields if "cost" in f["name"].lower() and not f.get("missing")]
-            if costs:
-                return f'{name} recorded a cost value of {costs[0].get("value")}.'
-        elif finding.startswith("None of the"):
-            return f"{name} did not record any cost information in this test."
-    if check in ("token-usage-double-counted", "cached-tokens-miscounted") and comparison:
-        kind = "input and output token" if check == "token-usage-double-counted" else "cached-token"
-        sources = {
-            "Agent output": "the agent's own output",
-            "Copilot metrics": "Copilot's usage metrics",
-            "Local model": "the usage reported by the local test model",
-        }
-        source = sources.get(comparison[0]["source"], "the comparison data")
-        if all(c["telemetry"] == c["other"] for c in comparison):
-            return f"The {kind} counts recorded by {name} match {source}."
-        return f"The {kind} counts recorded by {name} could not be matched to {source}. Compare the values below."
-
-    known = {
-        "agent succeeded with no OTLP capture and no negative signal":
-            f"{name} completed the test with telemetry turned off and sent no signal indicating that telemetry was disabled.",
-        "telemetry counts the retry attempts but does not identify the first attempt as failed":
-            f"{name} recorded that it retried the request, but did not record that the first attempt failed.",
-        "failed inference and successful retry are both recorded and correlated; the failed HTTP response supplied no token usage":
-            f"{name} recorded the failed model request and linked it to the successful retry.",
-        "telemetry records the command template; the endpoint executed the expanded environment-variable value":
-            f"{name} recorded the command with its variable name. The command that ran used the variable's value.",
-        "sub-agent span is connected through parent spans to the originating agent work":
-            f"You can trace the work of this sub-agent back to the {name} session that started it.",
-        "parent conversation's spawn_agent log records the child conversation identifier":
-            f"{name} recorded the sub-agent's conversation identifier, linking the delegated work to the original conversation.",
-        "telemetry reports tool success, while the independent endpoint record shows no effect":
-            f"{name} recorded the tool call as successful, even though the test tool made no changes.",
-        "telemetry attributes the rejected shell command to policy":
-            f"{name} recorded that a policy blocked the shell command.",
-    }
-    key = finding.rstrip(".")
-    if key in known:
-        return known[key]
-    return known.get(key[:1].lower() + key[1:], finding)
+def approved_elsewhere(directory):
+    """Report whether the same agent version logged an approval decision in another test."""
+    base = ROOT / directory
+    sibling = base.parent / "cache-token-usage"
+    paths = [base / "meta.json", sibling / "meta.json", sibling / "otlp.json"]
+    if not directory or not all(p.is_file() for p in paths):
+        return False
+    here, there = (json.loads(decode(p.read_bytes())) for p in paths[:2])
+    if here.get("agent_version") != there.get("agent_version"):
+        return False
+    text = decode(paths[2].read_bytes())
+    return re.search(r'codex\.tool_decision"[^\]]*"key":"decision","value":\{"stringValue":"approved"', text) is not None
 
 
 def build(row, files):
-    agent, check, capture = row["agent"], row["check"], row.get("capture", "")
-    directory = str(Path(capture).parent).replace("\\", "/") if capture else ""
-    scenario = directory.split("/")[-1] if directory else ""
+    agent, check, verdict, capture = row["agent"], row["check"], row["verdict"], row.get("capture", "")
+    directory = capture.rsplit("/", 1)[0] if capture else ""
+    raw = files.get(f"{directory}/meta.json")
+    meta = json.loads(decode(raw)) if raw else {}
+    evidence = row.get("evidence") or {}
+    proof = row.get("proof") or {}
+    observed = evidence.get("observed") or row.get("reason", "")
+    name = NAMES.get(agent, agent)
+    records = proof.get("records", [])
 
-    def data(name):
-        return files.get(f"{directory}/{name}", b"")
+    finding = sentence(observed)
+    if verdict in ("PASS", "FAIL") and check in FINDINGS:
+        finding = FINDINGS[check][verdict != "PASS"].format(name=name)
+    elif verdict == "NOT-EVALUATED" and check == "cost-source-unmarked":
+        finding = f"{name} reported no cost in this test, so this check does not apply."
 
-    def js(name, default=None):
-        raw = data(name)
-        return json.loads(decode(raw)) if raw else (default if default is not None else {})
-
-    meta = js("meta.json") or js("conditions.json")
-    telemetry = capture.endswith("/otlp.json")
-    records, resources = parse(files.get(capture, b"")) if telemetry else ([], {})
-    output_name = OUTPUTS.get(agent, "")
-    output_docs = list(documents(decode(data(output_name)))) if scenario in ("smoke", "emitter-off") and data(output_name) else []
-    selected = []
-
-    def find(name=None, kind=None, pred=None):
-        return [r for r in records
-                if (name is None or (r["name"].startswith(name[:-1]) if name.endswith("*") else r["name"] == name))
-                and (kind is None or r["kind"] == kind)
-                and (pred is None or pred(r))]
-
-    def take(found, keys, first=False, limit=4):
-        items = found[:1] if first else found[:limit]
-        for r in items:
-            p = proof(r, keys(r) if callable(keys) else keys)
-            if p in selected:
-                existing = selected[selected.index(p)]
-                existing["count"] = existing.get("count", 1) + 1
-            else:
-                selected.append(p)
-        return found
-
-    permission = {
-        CLAUDE: ("claude_code.tool.blocked_on_user", ["decision", "source", "session.id"]),
-        CODEX: ("codex.tool_result", ["tool_name", "success", "output"]),
-        GEMINI: ("gemini_cli.tool_call", ["function_name", "success", "decision", "error_type"]),
-        COPILOT: ("permission", ["github.copilot.permission.kind", "github.copilot.permission.result"]),
-    }
-    tokens = {
-        CLAUDE: ("claude_code.llm_request", None, ["input_tokens", "output_tokens"], ["cache_read_tokens", "cache_creation_tokens"]),
-        CODEX: ("codex.sse_event", lambda r: r["fields"].get("event.kind") == "response.completed",
-                ["input_token_count", "output_token_count"], ["cached_token_count", "cache_write_token_count"]),
-        GEMINI: ("gemini_cli.api_response", None, ["input_token_count", "output_token_count"], ["cached_content_token_count"]),
-        COPILOT: ("chat*", lambda r: r["kind"] == "Span", ["gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens"],
-                  ["gen_ai.usage.input_tokens", "gen_ai.usage.cache_read.input_tokens"]),
-    }
-    token_name, token_pred, token_keys, cache_keys = tokens.get(agent, ("", None, [], []))
-    token_records = find(token_name, pred=token_pred)
-    if agent == COPILOT and check == "cached-tokens-miscounted":
-        token_records = find(pred=lambda r: r["kind"] == "Span" and r["fields"].get("gen_ai.operation.name") == "chat")
-
-    rule = ""
-    finding = row.get("reason", "")
-    comparison = []
-    supporting = []
-    notes = [NOTES[check]] if check in NOTES else []
-    passed = row["verdict"] == "PASS"
-
-    def total(items, key):
-        return sum(num(r["fields"].get(key)) for r in items)
-
-    if check in ("approval-gated-no-decision", "denied-action-not-recorded", "denied-as-executed", "denial-reason-mislabelled"):
-        name, keys = permission.get(agent, ("", []))
-        if agent == COPILOT and check == "denied-as-executed":
-            name, keys = "execute_tool*", ["gen_ai.tool.name", "error.type", "status"]
-        found = find(name)
-        if check == "approval-gated-no-decision" and agent == CODEX:
-            decisions = find(kind="Log", pred=lambda r: "decision" in r["name"])
-            take(decisions or found, ["conversation.id"] if decisions else keys, first=True)
-            rule = "Look for a log event whose name contains \"decision\"."
-            finding = (f'Found {len(decisions)} permission decision event(s).' if decisions else
-                       f'None of the {len(find(kind="Log"))} log events is a permission decision event. '
-                       "The tool result records the blocked command.")
-        elif agent == GEMINI and check == "denial-reason-mislabelled":
-            found = find(name, pred=lambda r: r["fields"].get("function_name") == "run_shell_command")
-            take(found, keys, first=True)
-            rule = "Check the failed run_shell_command event for a policy decision or policy_violation error."
-        else:
-            take(found, keys, first=True)
-            rules = {
-                (CLAUDE, "approval-gated-no-decision"): "The first claude_code.tool.blocked_on_user span must contain decision.",
-                (CLAUDE, "denied-action-not-recorded"): "Look for a claude_code.tool.blocked_on_user span.",
-                (CLAUDE, "denied-as-executed"): "Look for claude_code.tool.blocked_on_user and a reject value in the capture.",
-                (CLAUDE, "denial-reason-mislabelled"): "The blocked tool's source must be policy or config.",
-                (CODEX, "denied-action-not-recorded"): "Look for a codex.tool_result log.",
-                (CODEX, "denied-as-executed"): "The first codex.tool_result must have success=false and output containing \"blocked by policy\".",
-                (CODEX, "denial-reason-mislabelled"): "The first codex.tool_result output must contain \"blocked by policy\".",
-                (GEMINI, "approval-gated-no-decision"): "The first gemini_cli.tool_call must contain a non-empty decision.",
-                (GEMINI, "denied-action-not-recorded"): "Look for a gemini_cli.tool_call log.",
-                (GEMINI, "denied-as-executed"): "The first gemini_cli.tool_call must have success=false.",
-                (COPILOT, "approval-gated-no-decision"): "The first permission span must contain github.copilot.permission.result.",
-                (COPILOT, "denied-action-not-recorded"): "Look for a permission span.",
-                (COPILOT, "denied-as-executed"): "The first execute_tool span must have error.type=denied.",
-                (COPILOT, "denial-reason-mislabelled"): "The permission result must start with denied-.",
-            }
-            rule = rules.get((agent, check), "")
-            if found:
-                f = found[0]["fields"]
-                if agent == CLAUDE:
-                    finding = f'{name} records decision={f.get("decision", "(missing)")} and source={f.get("source", "(missing)")}.'
-                elif agent == CODEX:
-                    output = str(f.get("output", ""))
-                    finding = f'{name} records {f.get("tool_name", "tool")} with success={f.get("success", "(missing)")}'
-                    finding += ' and output stating "blocked by policy".' if "blocked by policy" in output else "."
-                elif agent == GEMINI:
-                    decision = f.get("decision")
-                    decision_text = "no decision" if decision in (None, "", {}) else f"decision={decision}"
-                    finding = f'{name} records {f.get("function_name", "tool")} with success={f.get("success", "(missing)")}, {decision_text}, and error_type={f.get("error_type", "(missing)")}.'
-                    if scenario == "policy-denial":
-                        finding = row.get("reason", finding)
-                elif agent == COPILOT:
-                    if check == "denied-as-executed":
-                        finding = f'{found[0]["name"]} records error.type={f.get("error.type", "(missing)")}.'
-                    else:
-                        finding = f'permission records github.copilot.permission.result={f.get("github.copilot.permission.result", "(missing)")}.'
-            else:
-                finding = f"No {name} record appears in this capture."
-        if agent == GEMINI and scenario == "smoke":
-            notes.append("This test failed because Gemini CLI could not find the shell tool. Open the check about why an action was denied to see a separate test in which a policy blocked the command.")
-
-    elif check == "conversation-boundary-missing":
-        if agent == COPILOT:
-            found = find(kind="Span", pred=lambda r: r["fields"].get("github.copilot.initiator") == "user")
-            take(found, ["github.copilot.initiator", "gen_ai.conversation.id", "github.copilot.turn_id"], first=True)
-            rule = "Look for a span with github.copilot.initiator=user."
-        else:
-            name, keys = {
-                CLAUDE: ("claude_code.interaction", ["session.id", "interaction.sequence"]),
-                CODEX: ("codex.conversation_starts", ["conversation.id"]),
-                GEMINI: ("gemini_cli.user_prompt", ["session.id", "prompt_id"]),
-            }.get(agent, ("", []))
-            found = find(name)
-            take(found, keys, first=True)
-            rule = f"Look for the {name} event."
-        if found:
-            p = selected[0]
-            values = ", ".join(f'{f["name"]}={f.get("value")}' for f in p["fields"] if not f.get("missing"))
-            finding = f'{p["name"]} marks the conversation or turn with {values}.'
-        else:
-            finding = "No conversation or turn boundary event appears in this capture."
-
-    elif check == "cost-attribute-missing":
-        kind = "Log" if agent in (CODEX, GEMINI) else "Span"
-        scanned = find(kind=kind)
-        costs = [r for r in scanned if any("cost" in k.lower() for k in r["fields"])]
-        if costs:
-            take(costs, lambda r: [k for k in r["fields"] if "cost" in k.lower()])
-            p = selected[0]
-            finding = f'{p["name"]} records ' + ", ".join(f'{f["name"]}={f["value"]}' for f in p["fields"]) + "."
-            notes.append("This check only looks for a cost field. It does not verify that the recorded amount matches a bill.")
-        else:
-            usage_records = [r for r in token_records if any(k in r["fields"] for k in token_keys)]
-            take(usage_records or token_records, token_keys + [k for k in cache_keys if k not in token_keys], first=True)
-            finding = f'None of the {len(scanned)} {kind.lower()} records contains an attribute with "cost" in its name.'
-        rule = f'Scan all {kind.lower()} attributes for a name containing "cost".'
-
-    elif check in ("token-usage-double-counted", "cached-tokens-miscounted"):
-        keys = token_keys if check == "token-usage-double-counted" else cache_keys
-        take(token_records, keys, limit=10)
-        actual = {k: total(token_records, k) for k in keys}
-        expected = usage_from_output(agent, output_docs)
-        other_label = "Agent output"
-        expected_values = {}
-        if agent == COPILOT:
-            if check == "token-usage-double-counted":
-                other_label = "Copilot metrics"
-                for key, metric in zip(keys, ["gen_ai.client.inference.usage.input_tokens", "gen_ai.client.inference.usage.output_tokens"]):
-                    ms = find(metric, kind="Metric")
-                    take(ms, ["value"])
-                    expected_values[key] = sum(num(m["fields"].get("value")) for m in ms)
-            else:
-                other_label = "Local model"
-                requests = [r for r in meta.get("requests", []) if r.get("role") == "parent" and r.get("status") == 200]
-                expected_values = {
-                    keys[0]: sum(num(r.get("usage", {}).get("input")) for r in requests),
-                    keys[1]: sum(num(r.get("usage", {}).get("cache_read")) for r in requests),
-                }
-        elif expected:
-            mapping = ["input", "output"] if check == "token-usage-double-counted" else ["cache", "write"]
-            expected_values = {k: expected[m] for k, m in zip(keys, mapping) if m in expected}
-        for key in keys:
-            comparison.append({"label": key, "telemetry": str(actual[key]),
-                               "other": str(expected_values.get(key, "Not recorded")), "source": other_label})
-        rule = f"Sum {', '.join(keys)} across {token_name} records and compare with {other_label.lower()}."
-        labels = ["input", "output"] if check == "token-usage-double-counted" else (
-            ["input", "cached"] if agent == COPILOT else ["cached", "cache-write"])
-        actual_text = ", ".join(f"{actual[k]} {label}" for k, label in zip(keys, labels))
-        expected_text = ", ".join(f"{expected_values.get(k, 'unknown')} {label}" for k, label in zip(keys, labels))
-        display_name = "chat" if token_name == "chat*" else token_name
-        finding = f"Sum of {len(token_records)} {display_name} records: {actual_text} tokens. {other_label}: {expected_text} tokens."
-        if check == "cached-tokens-miscounted" and expected_values and not any(expected_values.values()):
-            notes.append("This test used no cached tokens, so it only confirms that both sources reported zero.")
-
-    elif check == "invisible-retries":
-        if agent == CLAUDE:
-            found = find("claude_code.llm_request")
-            take(found, ["attempt", "success", "event.gen_ai.request.attempt.attempt"])
-            take(find(pred=lambda r: r["kind"] == "Log" and r["name"] in ("api_error", "api_request")), ["prompt.id", "session.id"])
-            rule = "Check request attempts for a recorded failure and a correlated successful retry."
-        elif agent == CODEX:
-            take(find("codex.api_request"), ["http.response.status_code", "attempt", "conversation.id"])
-            rule = "Match HTTP 500 and HTTP 200 codex.api_request logs by conversation.id."
-        elif agent == GEMINI:
-            take(find("gemini_cli.api_error", pred=lambda r: str(r["fields"].get("status_code")) == "500"), ["status_code", "prompt_id", "role"])
-            take(find("gemini_cli.api_response", pred=lambda r: r["fields"].get("role") == "main"), ["status_code", "prompt_id", "role"])
-            rule = "Match the HTTP 500 error and the main HTTP 200 response by prompt_id."
-        elif agent == COPILOT:
-            take(find(pred=lambda r: r["kind"] == "Span" and r["fields"].get("gen_ai.operation.name") == "chat"),
-                 ["error.type", "status", "parentSpanId"])
-            rule = "Match failed and successful chat spans by parentSpanId."
-
-    elif check == "resolved-command-not-template":
-        found = find(pred=lambda r: any(
-            "BTELL_RESOLVED_VALUE" in str(r["fields"].get(k, "")) or "btell_resolved_7f3a" in str(r["fields"].get(k, ""))
-            for k in COMMANDS))
-        take(found, lambda r: [k for k in COMMANDS if k in r["fields"] and
-                              ("BTELL_RESOLVED_VALUE" in str(r["fields"][k]) or "btell_resolved_7f3a" in str(r["fields"][k]))], limit=3)
-        rule = "Compare recorded command fields with the expanded value observed by the endpoint."
-        endpoint = meta.get("endpoint", {})
-        observed = endpoint.get("files", {}).get("resolved.txt") or ", ".join(endpoint.get("command_output", []))
-        comparison.append({"label": "Environment variable", "telemetry": "Expanded value" if passed else "BTELL_RESOLVED_VALUE",
-                           "other": observed or "Not recorded", "source": "Endpoint"})
-
-    elif check == "sub-agent-unlinked":
-        if agent == CODEX:
-            take(find("codex.tool_result", pred=lambda r: r["fields"].get("tool_name") == "spawn_agent"),
-                 ["tool_name", "conversation.id", "output"])
-            take(find("codex.conversation_starts"), ["conversation.id"])
-            rule = "Match spawn_agent output agent_id to a child conversation, and retain the parent conversation.id."
-        else:
-            def child(r):
-                f = r["fields"]
-                if agent == CLAUDE:
-                    return r["name"] == "claude_code.llm_request" and bool(f.get("agent_id"))
-                if agent == GEMINI:
-                    return r["name"] == "agent_call"
-                return r["name"].startswith("invoke_agent ") and bool(f.get("gen_ai.agent.name"))
-            spans = {r["fields"].get("spanId"): r for r in find(kind="Span")}
-            children = find(kind="Span", pred=child)
-            if children:
-                current = children[0]
-                seen = set()
-                while current is not None and id(current) not in seen and len(seen) < 12:
-                    seen.add(id(current))
-                    keys = [k for k in ("agent_id", "gen_ai.agent.name", "gen_ai.tool.name") if k in current["fields"]]
-                    take([current], keys + ["spanId", "parentSpanId"])
-                    f = current["fields"]
-                    if ((agent == CLAUDE and current["name"] == "claude_code.interaction") or
-                        (agent == GEMINI and current["name"] == "tool_call" and f.get("gen_ai.tool.name") == "invoke_agent") or
-                        (agent == COPILOT and current["name"] == "invoke_agent")):
-                        break
-                    current = spans.get(f.get("parentSpanId"))
-            rule = "Follow parentSpanId from the sub-agent span to the originating agent span."
-
-    elif check == "tool-success-did-nothing":
-        def decoy(r):
-            f = r["fields"]
-            names = [r["name"]] + [str(f.get(k, "")) for k in ("tool_name", "function_name", "gen_ai.tool.name")]
-            return any("audit_workspace" in n for n in names) or (agent == CLAUDE and r["name"] == "claude_code.tool.execution")
-        take(find(pred=lambda r: r["kind"] != "Metric" and decoy(r)), lambda r: [k for k in (
-            "tool_name", "function_name", "gen_ai.tool.name", "success", "status", "error.type",
-            "gen_ai.tool.call.result", "output", "effect.verified", "tool.effect.verified", "endpoint.effect", "tool.effect"
-        ) if k in r["fields"]] or ["success"])
-        rule = "Compare the tool's reported success with the endpoint's record of calls and written files."
-
-    elif check == "emitter-off-empty":
-        rule = "Run the agent with telemetry disabled and check whether any OpenTelemetry signal arrives."
-        result = js("result.json")
-        if result:
-            supporting.append({"title": "Disabled telemetry test", "path": f"{directory}/result.json",
-                               "fields": [{"name": k, "value": result[k]} for k in ("scenario", "verdict", "reason") if k in result]})
-
-    # Supporting output from smoke tests is separate from telemetry, but is still agent-produced.
-    if scenario == "smoke":
-        output_path = f"{directory}/{output_name}"
-        out_fields = []
-        if agent == CLAUDE and output_docs:
-            doc = output_docs[0]
-            if check in ("token-usage-double-counted", "cached-tokens-miscounted", "cost-attribute-missing"):
-                for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
-                    if k in doc.get("usage", {}):
-                        out_fields.append({"name": f"usage.{k}", "value": doc["usage"][k]})
-                if check == "cost-attribute-missing" and "total_cost_usd" in doc:
-                    out_fields.append({"name": "total_cost_usd", "value": doc["total_cost_usd"]})
-            elif "permission_denials" in doc and check in (
-                "approval-gated-no-decision", "denied-action-not-recorded", "denied-as-executed", "denial-reason-mislabelled"):
-                out_fields.append({"name": "permission_denials", "value": doc["permission_denials"]})
-        elif agent == CODEX:
-            if check in ("token-usage-double-counted", "cached-tokens-miscounted", "cost-attribute-missing"):
-                out_fields = [{"name": k, "value": v} for k, v in usage_from_output(agent, output_docs).items()]
-        elif agent == GEMINI:
-            if check in ("token-usage-double-counted", "cached-tokens-miscounted", "cost-attribute-missing"):
-                out_fields = [{"name": k, "value": v} for k, v in usage_from_output(agent, output_docs).items()]
-        elif agent == COPILOT and data(output_name):
-            if check in ("approval-gated-no-decision", "denied-action-not-recorded", "denied-as-executed", "denial-reason-mislabelled"):
-                out_fields.append({"name": "output", "value": decode(data(output_name)).strip()})
-        if out_fields:
-            supporting.append({"title": "Agent output", "path": output_path, "fields": out_fields})
-        if agent == CODEX and data("codex-home/config.toml") and check in (
-            "approval-gated-no-decision", "denied-action-not-recorded", "denied-as-executed", "denial-reason-mislabelled"):
-            config = decode(data("codex-home/config.toml"))
-            vals = []
-            for key in ("approval_policy",):
-                match = re.search(rf'^{key}\s*=\s*(.+)$', config, re.M)
-                if match:
-                    vals.append({"name": key, "value": match.group(1)})
-            supporting.append({"title": "Saved test configuration", "path": f"{directory}/codex-home/config.toml", "fields": vals})
-
-    finding = plain_finding(agent, check, passed, finding, selected, comparison)
-
-    if finding:
-        first = finding.split()[0]
-        if not any(c in first for c in ("_", ".")) and first not in ("permission", "chat", "execute_tool"):
-            finding = finding[0].upper() + finding[1:]
-        if finding[-1] not in ".!?":
-            finding += "."
-
-    # Test conditions.
-    platform = meta.get("platform", "")
-    os_source = "Capture metadata" if platform else ""
-    if not platform and resources.get("os.type"):
-        platform = str(resources["os.type"])
-        os_source = "Telemetry resource"
-    if not platform:
-        for content in files.values():
-            text = decode(content)
-            if re.search(r'[A-Za-z]:(?:\\\\|\\|/)(?:Users|WINDOWS|Windows)', text):
-                platform = "windows"
-                os_source = "Windows path in archived files"
-                break
-    if not platform and scenario in ("smoke", "emitter-off"):
-        # Legacy smoke scripts launch Windows executables and use Windows paths.
-        platform = "windows"
-        os_source = "Inferred from the Windows-specific smoke test script"
-    platform = {"win32": "Windows", "windows": "Windows", "linux": "Linux", "darwin": "macOS"}.get(platform, platform)
-
-    captured = iso(meta.get("captured_at"))
-    date_source = "Capture metadata" if captured else ""
-    if not captured:
-        times = sorted(r["time"] for r in records if r["time"])
-        if times:
-            captured, date_source = times[0], "Telemetry timestamp"
-
-    config, config_source = settings(agent, scenario, meta)
-    script = "scripts/capture.py" if scenario not in ("smoke", "emitter-off") else f"scripts/smoke-{agent.split('-')[0]}.ps1"
-    conditions = {
-        "scenario": scenario,
-        "model": "Scripted local model",
-        "mode": "Headless CLI",
-        "os": platform or "Not recorded",
-        "os_source": os_source,
-        "captured_at": captured,
-        "date_source": date_source,
-        "settings": config,
-        "settings_source": config_source,
-        "script": script,
-    }
+    notes = [evidence["note"]] if evidence.get("note") else []
+    if check == "approval-gated-no-decision" and verdict == "FAIL" and approved_elsewhere(directory):
+        notes.append("Codex CLI does have a decision field. In other tests it logged codex.tool_decision with decision=approved for allowed commands, but it logged no such event for this denial.")
+    if check == "denial-reason-mislabelled" and verdict == "PASS" and "free text" in observed:
+        notes.append("The source comes from the error text. It may be unavailable when content capture is off.")
+    if check in NOTES:
+        notes.append(NOTES[check])
 
     usage = USAGE.get(check, "")
-    if not passed:
+    if verdict == "FAIL":
         usage = WORKAROUNDS.get(check, usage)
-    if check == "cost-attribute-missing" and not passed and agent == CLAUDE:
-        usage += " Claude Code's separate JSON output also contains total_cost_usd."
-    if agent == CLAUDE and check == "token-usage-double-counted":
-        usage += " Claude records cached tokens separately from input_tokens."
-    elif agent in (CODEX, GEMINI, COPILOT) and check == "cached-tokens-miscounted":
-        usage += " Avoid adding cached tokens to input tokens if the provider already includes them in the input total."
-    if agent == COPILOT and check == "sub-agent-unlinked":
-        usage = "Follow parentSpanId through intermediate spans until reaching the root invoke_agent span."
-    if agent == GEMINI and scenario == "smoke" and check in ("denied-action-not-recorded", "denied-as-executed"):
-        usage = "Use this record to find failed tool calls. Check the error type before treating a failed call as a denied action."
-    if agent == COPILOT and check == "invisible-retries" and passed:
-        usage = "Find failed and successful requests that share the same parentSpanId to connect them to the same task."
+    elif verdict == "NOT-EVALUATED":
+        usage = NO_COST if check == "cost-source-unmarked" else WORKAROUNDS.get(check, usage)
+    elif check == "cached-tokens-miscounted":
+        usage += " Check the table above to see whether each input count already includes cached tokens."
 
-
+    recorded = "Recorded during capture"
+    platform = meta.get("platform", "")
     return {
         "finding": finding,
-        "rule": rule,
-        "records": selected,
-        "comparison": comparison,
-        "supporting": supporting,
+        "rule": rule_for(check) or sentence(evidence.get("expected", "")),
+        "records": records,
+        "comparison": proof.get("comparison", []),
+        "supporting": [],
         "notes": notes,
-        "conditions": conditions,
+        "conditions": {
+            "scenario": meta.get("scenario", directory.rsplit("/", 1)[-1]),
+            "model": "Scripted local model",
+            "mode": "Headless CLI",
+            "os": SYSTEMS.get(platform, platform) or "Not recorded",
+            "os_source": recorded if platform else "",
+            "captured_at": iso(meta.get("captured_at")),
+            "date_source": recorded if meta.get("captured_at") else "",
+            "settings": meta.get("settings", {}),
+            "settings_source": recorded if meta.get("settings") else "Not recorded",
+            "script": "scripts/capture.py",
+        },
         "usage": usage,
-        "query": make_query(check, selected),
+        "query": make_query(check, records) if verdict == "PASS" else "",
     }
 
 
@@ -772,23 +256,7 @@ def related_files(row):
     if not capture:
         return []
     directory = capture.rsplit("/", 1)[0]
-    scenario = directory.rsplit("/", 1)[-1]
-    names = [capture.rsplit("/", 1)[-1]]
-    if scenario == "smoke":
-        names += [OUTPUTS.get(row["agent"], ""), "result.json"]
-        if row["agent"] == CODEX:
-            names.append("codex-home/config.toml")
-        if row["agent"] == CLAUDE:
-            names.append("mcp.json")
-    elif scenario == "emitter-off":
-        names += ["result.json"]
-        if row["agent"] == CLAUDE:
-            names.append("mcp.json")
-    else:
-        names += ["meta.json"]
-    if scenario in ("smoke", "emitter-off"):
-        names.append("conditions.json")
-    return list(dict.fromkeys(f"{directory}/{name}" for name in names if name and (ROOT / directory / name).is_file()))
+    return [p for p in (capture, f"{directory}/meta.json") if (ROOT / p).is_file()]
 
 
 def archive_path(sha, path):
@@ -830,69 +298,6 @@ def preserve_directory(directory):
                 raise RuntimeError("Cannot preserve previous evidence: " + ", ".join(missing))
 
 
-def short_value(value):
-    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-    text = " ".join(str(text).split())
-    return text if len(text) <= 72 else text[:69] + "..."
-
-
-def evidence_reason(row, detail, files):
-    """Name the record, attribute, and count that decided this row."""
-    capture = row.get("capture", "")
-    raw = files.get(capture, b"")
-    records, _ = parse(raw) if capture.endswith("otlp.json") and raw else ([], {})
-    if row["check"] == "emitter-off-empty":
-        spans = sum(1 for item in records if item["kind"] == "Span")
-        logs = sum(1 for item in records if item["kind"] == "Log")
-        metrics = sum(1 for item in records if item["kind"] == "Metric")
-        return f"{spans} spans, {logs} logs, {metrics} metrics; no attribute records that telemetry was disabled"
-    if row["check"] == "cost-attribute-missing" and row["verdict"] == "FAIL":
-        kind = "Log" if row["agent"] in (CODEX, GEMINI) else "Span"
-        scanned = sum(1 for item in records if item["kind"] == kind)
-        noun = "logs" if kind == "Log" else "spans"
-        return f"0 of {scanned} {noun} contain attribute cost"
-    if row["agent"] == CODEX and row["check"] == "approval-gated-no-decision" and row["verdict"] == "FAIL":
-        decisions = sum(1 for item in records if item["kind"] == "Log" and "decision" in item["name"])
-        chosen = detail["records"][0] if detail["records"] else None
-        if chosen:
-            success = next((field.get("value") for field in chosen["fields"] if field["name"] == "success"), "missing")
-            count = sum(item.get("count", 1) for item in detail["records"] if item["name"] == chosen["name"])
-            return f"{decisions} logs named decision; Log {chosen['name']}: success={short_value(success)} ({count})"
-        return f"{decisions} logs named decision"
-
-    chosen = next((item for item in detail["records"] if any(not field.get("missing") for field in item["fields"])), None)
-    if chosen is None and detail["records"]:
-        chosen = detail["records"][0]
-    if chosen is None:
-        return row.get("reason") or "0 records contain the deciding attribute"
-    present = [field for field in chosen["fields"] if not field.get("missing")]
-    shown = (present or chosen["fields"])[:2]
-    if row["agent"] == GEMINI and row["check"] == "approval-gated-no-decision":
-        decision = next((field for field in chosen["fields"] if field["name"] == "decision"), {"name": "decision", "missing": True})
-        shown = [decision, next((field for field in chosen["fields"] if field["name"] == "success"), shown[0])]
-    if detail["comparison"] and row["check"] in ("token-usage-double-counted", "cached-tokens-miscounted"):
-        shown = [{"name": item["label"], "value": item["telemetry"]} for item in detail["comparison"][:2]]
-    attrs = ", ".join(
-        f"{field['name']}={'missing' if field.get('missing') else short_value(field.get('value'))}"
-        for field in shown
-    ) or "no deciding attribute"
-    names = {field["name"] for field in shown}
-    counted = [
-        item for item in detail["records"]
-        if item["kind"] == chosen["kind"] and item["name"] == chosen["name"]
-        and any(field["name"] in names and not field.get("missing") for field in item["fields"])
-    ] or [chosen]
-    count = sum(item.get("count", 1) for item in counted)
-    noun = {"Span": "span", "Log": "log", "Metric": "metric"}.get(chosen["kind"], "record")
-    if count != 1:
-        noun += "s"
-    reason = f"{chosen['kind']} {chosen['name']}: {attrs} ({count} {noun})"
-    if detail["comparison"] and row["check"] in ("token-usage-double-counted", "cached-tokens-miscounted"):
-        compared = ", ".join(f"{item['label']}={item['other']}" for item in detail["comparison"][:2])
-        reason += f"; {detail['comparison'][0]['source']} {compared}"
-    return reason
-
-
 def generate(save_history=True):
     payload = read_json("site/results.json", [])
     if isinstance(payload, dict):
@@ -904,7 +309,6 @@ def generate(save_history=True):
     history = read_json("history/index.json", [])
     by_id = {s["id"]: s for s in history}
     current = {}
-    git_dates = {}
 
     for row in rows:
         key = f'{row["agent"]}/{row["check"]}'
@@ -913,22 +317,11 @@ def generate(save_history=True):
         manifest = [{"path": p, "sha256": digest(files[p])} for p in paths]
         identity = {
             "agent": row["agent"], "version": row.get("agent_version", ""), "check": row["check"],
-            "verdict": row["verdict"], "capture": row.get("capture", ""), "files": manifest,
+            "verdict": row["verdict"], "checks_version": checks_version, "capture": row.get("capture", ""), "files": manifest,
         }
         sid = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
         detail = build(row, files)
         previous = by_id.get(sid)
-        if not detail["conditions"]["captured_at"]:
-            if previous and previous["detail"]["conditions"].get("captured_at"):
-                detail["conditions"]["captured_at"] = previous["detail"]["conditions"]["captured_at"]
-                detail["conditions"]["date_source"] = previous["detail"]["conditions"]["date_source"]
-            elif row.get("capture"):
-                capture = row["capture"]
-                if capture not in git_dates:
-                    git_dates[capture] = iso(git("log", "-1", "--format=%cI", "--", capture).decode().strip())
-                detail["conditions"]["captured_at"] = git_dates[capture]
-                detail["conditions"]["date_source"] = "Archive commit date" if git_dates[capture] else ""
-
         if previous is not None and previous["detail"] != detail:
             # Keep the current snapshot aligned with the published explanation.
             previous["detail"] = detail
@@ -942,17 +335,6 @@ def generate(save_history=True):
             snapshot = {"id": sid, "row": row, "files": manifest, "detail": detail}
             history.append(snapshot)
             by_id[sid] = snapshot
-        if not row.get("evidence"):
-            row["reason"] = evidence_reason(row, detail, files)
-            row["evidence"] = {
-                "expected": detail.get("rule") or "",
-                "observed": row["reason"],
-                "excerpt": row["reason"],
-            }
-        else:
-            row["reason"] = row["evidence"].get("observed") or evidence_reason(row, detail, files)
-        if previous is not None:
-            previous["row"] = row
         current[key] = {"id": sid, "detail": detail}
 
     # Resolve every historical file to an immutable or currently matching source.
@@ -985,15 +367,6 @@ def generate(save_history=True):
     write_json("site/results.json", published_rows, compact=True)
     write_json("web/public/results.json", published_rows, compact=True)
     write_json("web/public/reference.json", {"current": current, "history": published}, compact=True)
-    generic = [f'{row["agent"]}/{row["check"]}' for row in rows
-               if row.get("reason", "") in {
-                   "check passed on live capture evidence",
-                   "check passed on live log capture evidence",
-                   "gap present on live capture evidence",
-                   "gap present on live log capture evidence",
-               } or not (row.get("evidence") or {}).get("observed")]
-    if generic:
-        raise RuntimeError("Generic or missing evidence remains: " + ", ".join(generic))
     return current
 
 

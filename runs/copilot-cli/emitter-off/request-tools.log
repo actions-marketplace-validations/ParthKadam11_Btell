@@ -1,2 +1,0 @@
-tools: powershell,read_powershell,stop_powershell,list_powershell,view,create,edit,fetch_copilot_cli_documentation,skill,run_dynamic_workflow,dynamic_workflows_manage,sql,session_store_sql,read_agent,list_agents,write_agent,grep,glob,task
-tools: powershell,read_powershell,stop_powershell,list_powershell,view,create,edit,fetch_copilot_cli_documentation,skill,run_dynamic_workflow,dynamic_workflows_manage,sql,session_store_sql,read_agent,list_agents,write_agent,grep,glob,task

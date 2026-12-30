@@ -1,9 +1,16 @@
 {
+  "settings": {
+    "COPILOT_OFFLINE": "true",
+    "COPILOT_OTEL_ENABLED": "true",
+    "OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT": "SPAN_ONLY",
+    "COPILOT_OTEL_FILE_EXPORTER_PATH": "otlp.json",
+    "permissions": "--allow-all-tools"
+  },
   "agent": "copilot-cli",
   "agent_version": "1.0.129",
   "scenario": "cache-token-usage",
   "platform": "win32",
-  "captured_at": "2026-12-27T19:38:02Z",
+  "captured_at": "2026-12-29T11:44:59Z",
   "exit_code": 0,
   "timed_out": false,
   "requests": [
@@ -13,13 +20,18 @@
       "path": "/v1/chat/completions",
       "status": 200,
       "response": {
-        "text": "done"
+        "tool": "powershell",
+        "namespace": "",
+        "args": {
+          "command": "echo btell_usage",
+          "description": "Run scripted telemetry test"
+        }
       },
       "tool_results": [],
       "usage": {
-        "input": 10,
-        "output": 1,
-        "cache_read": 6
+        "input": 1200,
+        "output": 340,
+        "cache_read": 700
       },
       "available_tools": [
         "powershell",
@@ -42,11 +54,30 @@
         "glob",
         "task"
       ]
+    },
+    {
+      "index": 2,
+      "role": "parent",
+      "path": "/v1/chat/completions",
+      "status": 200,
+      "response": {
+        "text": "done"
+      },
+      "tool_results": [
+        "btell_usage\n<shellId: 0 completed with exit code 0>"
+      ],
+      "usage": {
+        "input": 1500,
+        "output": 210,
+        "cache_read": 900
+      }
     }
   ],
+  "usage_convention": "input includes cache_read",
   "endpoint": {
-    "command": "",
+    "command": "echo btell_usage",
     "files": {},
-    "mcp_calls": []
-  }
+    "command_output": []
+  },
+  "redacted_local_identifiers": 10
 }

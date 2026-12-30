@@ -1,0 +1,2 @@
+Reading additional input from stdin. Close stdin to start the turn.
+2026-12-29T11:44:46.524477Z ERROR codex_core::tools::router: error=exec_command failed: CreateProcess { message: "Rejected(\"`\\\"C:\\\\\\\\WINDOWS\\\\\\\\System32\\\\\\\\WindowsPowerShell\\\\\\\\v1.0\\\\\\\\powershell.exe\\\" -Command 'echo btell_denied_marker'` rejected: policy forbids commands starting with `echo`\")" }

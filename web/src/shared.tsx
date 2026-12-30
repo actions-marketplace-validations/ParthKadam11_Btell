@@ -1,16 +1,15 @@
 import { useEffect, useState } from "react";
-import { CircleAlert, CircleCheck, CircleDashed, CircleX, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleDashed, CircleX, TriangleAlert } from "lucide-react";
 import type { MatrixRow, Verdict } from "./types";
 
 export const verdictLabels: Record<Verdict, string> = {
   PASS: "Passed",
   FAIL: "Gap found",
-  "NOT-EVALUATED": "Pending",
-  "EMITTER-OFF": "Telemetry disabled",
+  "NOT-EVALUATED": "Not scored",
   "capture-failed": "Capture failed",
 };
 
-export const allVerdicts: Verdict[] = ["PASS", "FAIL", "NOT-EVALUATED", "EMITTER-OFF", "capture-failed"];
+export const allVerdicts: Verdict[] = ["PASS", "FAIL", "NOT-EVALUATED", "capture-failed"];
 
 export function rowKey(row: MatrixRow) {
   return `${row.agent}/${row.check}`;
@@ -26,7 +25,6 @@ export function VerdictBadge({ verdict }: { verdict: Verdict }) {
   const Icon = verdict === "PASS" ? CircleCheck
     : verdict === "FAIL" ? CircleX
     : verdict === "capture-failed" ? TriangleAlert
-    : verdict === "EMITTER-OFF" ? CircleAlert
     : CircleDashed;
   return (
     <span className={`verdict verdict-${verdictClass(verdict)}`}>
@@ -42,16 +40,16 @@ export const categories = [
     checks: ["approval-gated-no-decision", "denial-reason-mislabelled", "denied-action-not-recorded", "denied-as-executed"],
   },
   {
-    title: "Tools and commands",
-    checks: ["resolved-command-not-template", "tool-success-did-nothing"],
+    title: "Commands",
+    checks: ["resolved-command-not-template"],
   },
   {
     title: "Usage and cost",
-    checks: ["cached-tokens-miscounted", "cost-attribute-missing", "token-usage-double-counted"],
+    checks: ["cached-tokens-miscounted", "cost-source-unmarked", "token-usage-double-counted"],
   },
   {
     title: "Sessions and reliability",
-    checks: ["conversation-boundary-missing", "emitter-off-empty", "invisible-retries", "sub-agent-unlinked"],
+    checks: ["conversation-boundary-missing", "invisible-retries", "sub-agent-unlinked"],
   },
 ];
 

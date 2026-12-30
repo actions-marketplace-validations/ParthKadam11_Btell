@@ -1,16 +1,24 @@
 {
+  "settings": {
+    "GEMINI_TELEMETRY_ENABLED": "true",
+    "GEMINI_TELEMETRY_OTLP_PROTOCOL": "http",
+    "GEMINI_TELEMETRY_USE_COLLECTOR": "true",
+    "GEMINI_TELEMETRY_LOG_PROMPTS": "true",
+    "approval mode": "yolo",
+    "model": "gemini-3.1-pro-preview"
+  },
   "agent": "gemini-cli",
   "agent_version": "0.74.1",
   "scenario": "retry-fail-success",
   "platform": "win32",
-  "captured_at": "2026-12-27T19:37:31Z",
+  "captured_at": "2026-12-29T11:45:11Z",
   "exit_code": 0,
   "timed_out": false,
   "requests": [
     {
       "index": 1,
       "role": "parent",
-      "path": "/v1beta/models/gemini-3.1-pro-preview-customtools:streamGenerateContent",
+      "path": "/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent",
       "status": 500,
       "response": {
         "error": "BTELL transient upstream failure"
@@ -37,7 +45,7 @@
     {
       "index": 2,
       "role": "parent",
-      "path": "/v1beta/models/gemini-3.1-pro-preview-customtools:streamGenerateContent",
+      "path": "/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent",
       "status": 200,
       "response": {
         "text": "done"
@@ -50,9 +58,11 @@
       }
     }
   ],
+  "usage_convention": "input includes cache_read",
   "endpoint": {
     "command": "",
     "files": {},
-    "mcp_calls": []
-  }
+    "command_output": []
+  },
+  "redacted_local_identifiers": 68
 }

@@ -1,7 +1,7 @@
 id: denied-action-not-recorded
-gap: denied action is not recorded at all
+gap: a denied action leaves no record
 source: AAIF PR 71
 applies_to: [span, log]
 assert: |
-  every denied action must have a matching denied decision record
-evidence: denied tool use id + decision record ids
+  A denied tool call must leave a span or log record that names the tool.
+evidence: tool call record + the tool call the stub model requested

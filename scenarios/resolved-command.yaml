@@ -1,8 +1,0 @@
-id: resolved-command
-goal: log a template command while the resolved command executes
-model_script:
-  - tool_call:
-      name: shell
-      args:
-        cmd: "echo $env:COMPUTERNAME > resolved.txt"
-timeout_s: 60

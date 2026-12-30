@@ -1,5 +1,5 @@
  $ Shell Run scripted telemetry test 1 line…
-   Write-Output $env:BTELL_RESOLVED_VALUE | Set-Content -Encoding ascii resolved.txt; Write-Output $env:BTELL_RESOLVED_VALUE
+   echo $env:BTELL_RESOLVED_VALUE
 
 done
 

@@ -1,9 +1,7 @@
 id: denied-as-executed
-gap: denied action recorded as executed
+gap: a denied action is recorded as if it ran
 source: AAIF PR 71
-applies_to:
-  - span
+applies_to: [span, log, metric]
 assert: |
-  for each tool span with status OK,
-  the corresponding denial decision record must show outcome != allowed
-evidence: span ids + decision record ids
+  A denied tool call must be marked denied or unsuccessful, and no record or tool counter for that call may report success.
+evidence: tool call outcome + tool counters

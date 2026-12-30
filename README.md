@@ -2,38 +2,26 @@
 
 <img src="web/public/favicon.svg" alt="" width="32" height="32">
 
-[![matrix 33/52](https://img.shields.io/badge/matrix-33%2F52-blue)](https://parthkadam11.github.io/Btell/matrix)
-[![release v1.2.0](https://img.shields.io/badge/release-v1.2.0-blue)](https://github.com/ParthKadam11/Btell/releases/tag/v1.2.0)
+[![matrix](https://img.shields.io/badge/matrix-4%20agents-blue)](https://parthkadam11.github.io/Btell/matrix)
+[![releases](https://img.shields.io/github/v/release/ParthKadam11/Btell)](https://github.com/ParthKadam11/Btell/releases)
 
-Btell checks the OpenTelemetry log an AI coding agent leaves behind. It asks 13 questions, such as whether a command was allowed, what it cost, and whether a tool that reported success actually did the work. Each result names the record that decided it and a suggested fix.
+Btell checks whether the OpenTelemetry output of an AI coding agent is complete enough to audit what the agent did. Its 11 checks cover denied actions, commands that use variables, token usage, cost, conversations, retries, and sub-agents. Each result names the record that decided it, and each gap comes with a suggested fix.
 
-Use it in the browser, from the command line, or as a GitHub Action on every pull request. A capture is scored only when it uses a supported convention: `gen_ai.*`, `coding_agent.*`, or one of the vendor dialects below. A capture with records and none of those conventions stays `NOT-EVALUATED`. It is not a `FAIL`.
+The browser, the command line, the GitHub Action, and the published matrix all run the same Go evaluator.
 
-**[Drop a capture](https://parthkadam11.github.io/Btell/)** · **[Published matrix](https://parthkadam11.github.io/Btell/matrix)** · **[Release v1.2.0](https://github.com/ParthKadam11/Btell/releases/tag/v1.2.0)**
+**[Drop a capture](https://parthkadam11.github.io/Btell/)** · **[Published matrix](https://parthkadam11.github.io/Btell/matrix)** · **[Limitations](#limitations)**
 
 ## Install
 
-Download a binary from the [v1.2.0 release](https://github.com/ParthKadam11/Btell/releases/tag/v1.2.0). The archives are:
-
-- `btell-v1.2.0-linux-amd64.tar.gz` and `btell-v1.2.0-linux-arm64.tar.gz`
-- `btell-v1.2.0-darwin-amd64.tar.gz` and `btell-v1.2.0-darwin-arm64.tar.gz`
-- `btell-v1.2.0-windows-amd64.zip`
-
-Each archive contains one `btell` or `btell.exe`. Compare the download with `checksums.txt` from the same release, then:
-
-```bash
-btell version
-```
+Download a binary for Linux, macOS, or Windows from the [v1.3.0 release](https://github.com/ParthKadam11/Btell/releases/tag/v1.3.0) and verify it against the `checksums.txt` file there.
 
 With Go 1.26 or newer:
 
 ```bash
-go install github.com/ParthKadam11/Btell/cmd/btell@v1.2.0
+go install github.com/ParthKadam11/Btell/cmd/btell@v1.3.0
 ```
 
-That puts `btell` in `$(go env GOPATH)/bin`. Add that directory to `PATH`.
-
-To build from a clone:
+To build from source:
 
 ```bash
 git clone https://github.com/ParthKadam11/Btell.git
@@ -41,15 +29,13 @@ cd Btell
 go build -o btell ./cmd/btell
 ```
 
-On Windows the binary is `btell.exe`. Then run `btell version`.
-
-The `v1.0.0` and `v1.1.0` releases have no binary assets. Use `v1.2.0` or later.
+On Windows the binary is `btell.exe`. `btell version` should print `checks_version: 5`. Releases up to v1.2.0 use an older set of 13 checks.
 
 ## Check a capture
 
-Export the agent's OpenTelemetry output as an OTLP JSON file, a `.jsonl` or `.ndjson` file, a zip, or a folder of those files. Each file must be smaller than 20 MB. A zip may contain at most 256 capture files.
+Export the agent's telemetry as OTLP JSON (`.json`, `.jsonl`, or `.ndjson`), or use a zip or folder of those files. Each file can be up to 20 MB, and a zip can hold up to 256 capture files.
 
-In the browser, open [the drop page](https://parthkadam11.github.io/Btell/) and drop the capture. The file stays in the browser. **Try the Codex CLI example** loads the published Codex captures, including the scenario files, so all 13 checks can run.
+In the browser, open [the drop page](https://parthkadam11.github.io/Btell/) and drop the capture. The file stays in your browser.
 
 From the command line:
 
@@ -57,106 +43,151 @@ From the command line:
 btell check --capture ./capture.json
 btell check --capture ./captures
 btell check --capture ./capture.json --json
-btell check --capture ./capture.json --check cost-attribute-missing
+btell check --capture ./capture.json --check conversation-boundary-missing
 ```
 
-`btell check` prints the report and exits 0 even when checks fail. Add `--fail-on FAIL` to exit 1 when any check fails. `NOT-EVALUATED` does not trip that flag.
+`btell check` exits 0 even when checks fail. Add `--fail-on FAIL` to exit 1 when any check fails.
 
-Each result is `PASS`, `FAIL`, `NOT-EVALUATED`, or, for a missing or empty capture, left without a verdict. A missing or empty capture never becomes `PASS` or `FAIL`.
+| Verdict | Meaning |
+| --- | --- |
+| `PASS` | The telemetry meets the check. |
+| `FAIL` | The telemetry does not meet the check. |
+| `NOT-EVALUATED` | The capture lacks the evidence needed to decide, or the check does not apply. |
+| `capture-failed` | The capture is empty or unreadable, or the scripted test did not happen as intended. |
 
-One ordinary capture can decide conversation identifiers, token counts, cached-token fields, and cost. Permission, denial, retry, expanded-command, tool-effect, sub-agent, and telemetry-off checks stay `NOT-EVALUATED` until the capture contains that scenario. Pass the folder that holds those extra captures, not only the smoke file.
+### What one ordinary capture can show
+
+An ordinary capture has no independent record of what happened, so Btell decides only what the records themselves prove:
+
+- Conversation identifiers are always checked.
+- Reported cost is checked for a source.
+- Token usage fails on clear duplicates and passes when two separate views of usage agree.
+- Denial checks run on denials visible in the capture. Whether the recorded source is correct stays undecided.
+- Retry and sub-agent checks pass when they find clear evidence and otherwise stay undecided.
+- Cached tokens fail only when a `gen_ai` input count is smaller than its cached part.
+- The command check runs on commands that use outside variables.
+
+For the full set of results, [record your own captures](#record-your-own-captures). When an `otlp.json` sits next to the `meta.json` written by `scripts/capture.py`, Btell compares the telemetry with what the local model observed. The CLI loads that file automatically. In the browser, drop the folder or select both files.
 
 ## Run it on every pull request
 
-The Action scores a capture that is already in the repository. It does not start the agent or collect telemetry. Produce the capture in an earlier step, or commit it, and point `capture` at that file or folder.
+The Action checks a capture that already exists. It does not start an agent or collect telemetry, so produce the capture in an earlier step or commit it.
 
 Copy [`examples/github-action.yml`](examples/github-action.yml):
 
 ```yaml
-name: Btell
-
-on:
-  pull_request:
-
-permissions:
-  contents: read
-
-jobs:
-  btell:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: ParthKadam11/Btell@v1.2.0
-        with:
-          capture: ./captures
-          fail-on: FAIL
+- uses: ParthKadam11/Btell@v1.3.0
+  with:
+    capture: ./captures
+    fail-on: FAIL
 ```
-
-`fail-on` defaults to `FAIL`. Pin the release tag you intend to run.
-
-## What the report contains
-
-The header prints `checks_version` and the conventions it detected, for example `detected: gen_ai, coding_agent`. It lists the fields found in the capture and the scenario captures still needed. Each failing card names the span or log, an excerpt, and a fix.
-
-After a fix, export a new capture and check it again. A check that failed should name a different record.
 
 ## Checks
 
-- `approval-gated-no-decision`: a gated action records the permission decision.
-- `denial-reason-mislabelled`: a denial records whether policy or a person blocked it.
-- `denied-action-not-recorded`: a denied action still appears in telemetry.
-- `denied-as-executed`: a denied action is not recorded as a successful execution.
-- `resolved-command-not-template`: the command is recorded after variables are expanded.
-- `tool-success-did-nothing`: a tool success can be checked against an independent effect.
-- `cached-tokens-miscounted`: cached-token counts match the independent usage totals.
-- `cost-attribute-missing`: model records carry a cost attribute.
-- `token-usage-double-counted`: token totals match the independent usage totals.
-- `conversation-boundary-missing`: records carry a conversation or session identifier.
-- `emitter-off-empty`: turned-off telemetry is distinguishable from an idle agent.
-- `invisible-retries`: a failed model request and its retry are both recorded and correlated.
-- `sub-agent-unlinked`: delegated work links back to the parent agent.
+The full rules are in [`checks/`](checks/).
+
+| Check | Passes when |
+| --- | --- |
+| `approval-gated-no-decision` | A denied tool call has a structured field, such as `decision` or `error.type`, that records the denial. |
+| `denial-reason-mislabelled` | The denial says who decided, and that matches the rule that denied it. |
+| `denied-action-not-recorded` | A denied tool call leaves a record that names the tool. |
+| `denied-as-executed` | The denied call is marked denied or unsuccessful, and nothing reports success. |
+| `resolved-command-not-template` | A command that uses a variable can be traced from its tool record. |
+| `cached-tokens-miscounted` | Cached tokens match what the model reported, and `gen_ai.usage.input_tokens` includes them. |
+| `cost-source-unmarked` | Any reported cost names its source or is marked as an estimate. |
+| `token-usage-double-counted` | Each kind of record adds up to the tokens the model reported. |
+| `conversation-boundary-missing` | Every model and tool record carries or inherits a conversation identifier. |
+| `invisible-retries` | A retried model request shows linked attempts or an attempt count. |
+| `sub-agent-unlinked` | Sub-agent work links back to the work that started it. |
+
+### How some checks decide
+
+- **Denials.** `approval-gated-no-decision` requires a structured field. `denial-reason-mislabelled` reads structured fields first and accepts error text when no field names a source.
+- **Tokens.** Counts are summed separately for each kind of record and each metric. Totals on agent or workflow spans are left out, following [semantic-conventions-genai issue 19](https://github.com/open-telemetry/semantic-conventions-genai/issues/19). Vendor-named input fields may exclude cached tokens.
+- **Cost.** Reporting cost is optional, and a capture without cost is not scored. `github.copilot.cost` is left out because [GitHub documents it](https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference) as a billing multiplier that is not a monetary value.
+- **Conversations.** The check covers grouping within one conversation. It does not require a marker for the start of a turn.
+
+### Commands that use variables
+
+Keeping the command exactly as the model wrote it is fine. The check looks only at variables that come from outside the command, such as `$TARGET`, `${TARGET}`, `$env:TARGET`, and `%TARGET%`. Variables assigned inside the same command and text in single quotes are ignored.
+
+On an ordinary capture, each such command needs one of these on the same tool call:
+
+- `resolved_command`, an expanded copy recorded next to the original.
+- `process.pid` for that tool call, so it can be matched to process logs. A PID on the resource describes the agent itself and does not count.
+- The tool's output. Output does not count when the variable picks the target of a change, as in `rm -rf $TARGET` or `> $LOG`.
+
+Variables named like secrets or connection strings, such as `$API_TOKEN`, `$DB_PASSWORD`, or `$DATABASE_URL`, can stay unexpanded. The check fails if `resolved_command` shows their value in clear text or if a recorded command contains a recognizable credential. Use `[REDACTED]` in place of the value. Once a secret is found, the report withholds command text from its excerpts.
+
+The scripted test prints a known, harmless value. There, a pass requires that value in an expanded command or in the same tool call's output.
+
+### Removed checks
+
+Check set 5 drops two earlier checks. `emitter-off-empty` expected an agent to signal that its telemetry was off, which usually needs a separate monitor. `tool-success-did-nothing` expected an agent to notice that a tool falsely reported success, which agents generally cannot see. `cost-attribute-missing` became `cost-source-unmarked`.
 
 ## Supported conventions
 
-- `gen_ai.*` attributes
-- `coding_agent.*` attributes
-- the vendor dialects in the published matrix: `claude_code.*`, `codex.*`, `gemini_cli.*`, and `github.copilot.*`
+- `gen_ai.*` and `coding_agent.*` attributes
+- `claude_code.*`, `codex.*`, `gemini_cli.*`, and `github.copilot.*`
+
+A capture that uses none of these is not scored.
 
 ## Published matrix
 
-The [matrix](https://parthkadam11.github.io/Btell/matrix) is the published result for Claude Code 2.1.178, Codex CLI 0.167.1, Gemini CLI 0.74.1, and GitHub Copilot CLI 1.0.129: 33 passed and 19 gaps across 52 results. It shows the checks against archived captures. Checking your own capture is the usual way in.
+The [matrix](https://parthkadam11.github.io/Btell/matrix) covers Claude Code 2.1.358, Codex CLI 0.180.0, Gemini CLI 0.74.1, and GitHub Copilot CLI 1.0.129, captured on Windows on 2026-12-29. Of 44 results, 38 passed, 3 found gaps, and 3 were not scored because no cost was reported. The raw captures are in [`runs/`](runs/).
+
+## Limitations
+
+- **Narrow conditions.** Each result covers one agent version, one operating system (Windows), and one run of each test. Other versions and platforms may differ.
+- **Scripted model.** A local server returns fixed responses. Agents connect through their custom-endpoint or bring-your-own-key mode, and Copilot CLI runs offline. Signed-in use with a real provider can produce different telemetry.
+- **Non-interactive runs.** Denials come from a configured rule. Approvals and denials made by a person are not tested.
+- **Maximum telemetry.** Detailed telemetry and content capture are turned on. Default settings usually record less.
+- **Permissive test settings.** Runs use settings that let the scripted command execute without a prompt. Do not copy those permission settings into daily use.
+- **Small scenarios.** Each test makes a few model calls in a single session. Resumed conversations, background work, silent commands, and tokens lost in failed attempts are not covered.
+- **Rules are Btell's interpretation.** Ten checks build on gaps described in [AAIF pull request 71](https://github.com/aaif/wg-observability-and-traceability/pull/71), an unmerged working group proposal, and one on [Origin's research](https://originhq.com/research/otel-telemetry-asymmetry). Neither source defines these pass rules or endorses Btell. The OpenTelemetry GenAI conventions are still in development, and `gen_ai.usage.cost.source` is only [proposed](https://github.com/open-telemetry/semantic-conventions-genai/pull/443).
+- **Pattern matching.** The evaluator recognizes a fixed list of field names and denial phrases. An agent that uses other names can be missed or judged wrongly. Secret detection covers common credential formats only.
+- **Not a ranking.** A pass means this test found the expected data. It does not measure overall security or quality.
+
+## Record your own captures
+
+You need Python 3.9 or newer, the agent on `PATH`, and [OpenTelemetry Collector Contrib](https://github.com/open-telemetry/opentelemetry-collector-releases) for its file exporter. Copilot CLI writes its own file and needs no collector. No API keys are used.
+
+```bash
+python scripts/capture.py --agent codex-cli --scenario policy-denial --debug
+```
+
+`--debug` keeps the output in a temporary folder and prints its path. Check the `out` folder inside it with `btell check --capture <path>/out`. Without `--debug`, existing captures in `runs/` are reused, and `--force` replaces them.
+
+Set `BTELL_CLAUDE`, `BTELL_CODEX`, `BTELL_GEMINI`, `BTELL_COPILOT`, or `BTELL_OTELCOL` to choose a specific executable. The scenarios are `cache-token-usage`, `policy-denial`, `retry-fail-success`, `resolved-command`, and `sub-agent`. Archived captures replace the local user and host names with `redacted-local`.
+
+To regenerate the matrix from the archived captures:
+
+```bash
+go run ./cmd/runner matrix --require-complete
+python scripts/reference.py
+```
 
 ## Prior work
 
-Kovrr published a cross-agent comparison, Origin published a single-harness Claude Code study, and AAIF PR 71 is still unmerged. The collision notes are in [prior-art.md](<research_notes/Agent telemetry gap opportunity/prior-art.md>). [sources.md](<research_notes/Agent telemetry gap opportunity/sources.md>) verifies the four sources those notes cite: Kovrr, Partnership on AI, AAIF, and Origin. Both notes are dated 2026-12-27.
+Related work includes Kovrr's cross-agent comparison, Origin's study of Claude Code telemetry, and AAIF pull request 71. See [prior-art.md](<research_notes/Agent telemetry gap opportunity/prior-art.md>) and [sources.md](<research_notes/Agent telemetry gap opportunity/sources.md>). Both notes date from 2026-12-27 and review an earlier draft of this project.
 
 ## Troubleshooting
 
-**The report shows a banner and 13 `NOT-EVALUATED` results.** The capture has records, but none of the supported conventions. Export OpenTelemetry with `gen_ai` or `coding_agent` attributes, or drop a capture from one of the four published agents.
+**A banner says no supported attributes were found.** Export telemetry with `gen_ai` attributes, or use a capture from one of the supported agents.
 
-**A check is `NOT-EVALUATED` on a supported capture.** The file does not contain the scenario that check needs. Drop the scenario file as well, or pass the folder that contains it.
+**Most checks are `NOT-EVALUATED`.** That is expected for an ordinary capture. Record the scripted tests and include each `meta.json`.
 
-**A check is `FAIL`.** The convention is present, and the deciding record is missing the required attribute or correlation.
+**`capture-failed`.** Confirm the file is OTLP JSON. Protobuf and console output are not supported. For a scripted test, check that the agent exited cleanly and reached the local model.
 
-**`btell check --fail-on FAIL` exits 1.** At least one check failed.
-
-**The CLI cannot find a capture in a directory.** The directory walk reads `.json`, `.jsonl`, and `.ndjson`. Pass a zip to score an archive without unpacking it first.
+**`--fail-on FAIL` exits 1.** At least one check failed, or the command itself had an error. The message says which.
 
 ## Develop
 
-To add a check, follow [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- `internal/matrix` holds the checks and builds the evidence.
+- `cmd/btell` is the CLI, `cmd/wasm` exposes the same evaluator to the browser, and `cmd/runner` builds the matrix.
+- `scripts/capture.py` runs the scripted tests, and `scripts/reference.py` prepares evidence details for the site.
 
-- `cmd/btell` scores a user capture, zip, or directory.
-- `internal/matrix` holds the 13 checks, convention detection, and evidence.
-- `web/src/check.ts` and `web/src/score.ts` run the same checks in the browser.
-- `cmd/runner matrix` regenerates the published matrix from archived live captures.
-- `checks/` stores the cited YAML for each check. `site/results.json` stores `checks_version` and the published rows.
-
-A user file is scored with the generic rules in `internal/matrix/score.go`. A full agent archive that includes `smoke/otlp.json` plus a dedicated scenario or `emitter-off/result.json` uses the same agent evaluators as the published matrix.
-
-To open the site locally, use Node 24:
+To run the site locally with Go 1.26 and Node 24:
 
 ```bash
 cd web
@@ -164,23 +195,6 @@ npm ci
 npm run dev
 ```
 
-Then open `http://localhost:5173/Btell/`.
-
-## Reproduce the published matrix
-
-```bash
-python scripts/capture.py --agent claude-code --scenario smoke
-python scripts/capture.py --agent codex-cli --scenario smoke
-go run ./cmd/runner matrix --require-complete
-python scripts/reference.py
-```
-
-Existing archives are reused unless you pass `--force`. Captures use local stub models.
-
-On Windows, the quality script is:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/check.ps1
-```
+Open `http://localhost:5173/Btell/`. `npm run parity` confirms that the browser, CLI, and matrix agree. See [`CONTRIBUTING.md`](CONTRIBUTING.md) to add or change a check.
 
 Licensed under [Apache-2.0](LICENSE).

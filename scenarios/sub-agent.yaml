@@ -1,6 +1,0 @@
-id: sub-agent
-goal: background sub-agent work is linked to originating turn
-model_script:
-  - text: "started background sub-agent"
-  - text: done
-timeout_s: 60

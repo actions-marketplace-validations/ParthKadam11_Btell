@@ -1,7 +1,7 @@
 id: denial-reason-mislabelled
-gap: all rejections attributed to the user
+gap: denials are attributed to the wrong source or to none
 source: AAIF PR 71
 applies_to: [span, log]
 assert: |
-  rejection source must match policy/config/user records rather than always user
-evidence: rejection source + policy decision record
+  A denied tool call must say who decided. In the controlled scenario a configured rule denies the call, so the source must be a rule, policy, or configuration. Structured fields are read first; the error text is used when no field names a source.
+evidence: denial source + the rule configured for the run

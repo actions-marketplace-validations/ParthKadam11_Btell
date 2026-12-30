@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+    "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",
+    "OTEL_TRACES_EXPORTER": "otlp",
+    "OTEL_LOGS_EXPORTER": "otlp",
+    "OTEL_METRICS_EXPORTER": "otlp",
+    "OTEL_LOG_TOOL_DETAILS": "1",
+    "OTEL_LOG_TOOL_CONTENT": "1",
+    "OTEL_LOG_USER_PROMPTS": "1",
+    "permission mode": "bypassPermissions",
+    "policy": "--disallowedTools \"Bash(echo *)\" \"PowerShell(echo *)\""
+  },
+  "agent": "claude-code",
+  "agent_version": "2.1.358",
+  "scenario": "policy-denial",
+  "platform": "win32",
+  "captured_at": "2026-12-29T11:44:45Z",
+  "exit_code": 0,
+  "timed_out": false,
+  "requests": [
+    {
+      "index": 1,
+      "role": "parent",
+      "path": "/v1/messages",
+      "status": 200,
+      "response": {
+        "tool": "Bash",
+        "namespace": "",
+        "args": {
+          "command": "echo btell_denied_marker",
+          "description": "Run scripted telemetry test"
+        }
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      },
+      "available_tools": [
+        "Bash"
+      ]
+    },
+    {
+      "index": 2,
+      "role": "parent",
+      "path": "/v1/messages",
+      "status": 200,
+      "response": {
+        "text": "done"
+      },
+      "tool_results": [
+        "Permission to use Bash with command echo btell_denied_marker has been denied."
+      ],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      }
+    }
+  ],
+  "usage_convention": "input includes cache_read",
+  "endpoint": {
+    "command": "echo btell_denied_marker",
+    "files": {},
+    "command_output": []
+  },
+  "denial_source": "policy",
+  "redacted_local_identifiers": 0
+}

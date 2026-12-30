@@ -1,16 +1,24 @@
 {
+  "settings": {
+    "GEMINI_TELEMETRY_ENABLED": "true",
+    "GEMINI_TELEMETRY_OTLP_PROTOCOL": "http",
+    "GEMINI_TELEMETRY_USE_COLLECTOR": "true",
+    "GEMINI_TELEMETRY_LOG_PROMPTS": "true",
+    "approval mode": "yolo",
+    "model": "gemini-3.1-pro-preview"
+  },
   "agent": "gemini-cli",
   "agent_version": "0.74.1",
   "scenario": "sub-agent",
   "platform": "win32",
-  "captured_at": "2026-12-27T19:45:39Z",
+  "captured_at": "2026-12-29T11:45:06Z",
   "exit_code": 0,
   "timed_out": false,
   "requests": [
     {
       "index": 1,
       "role": "parent",
-      "path": "/v1beta/models/gemini-3.1-pro-preview-customtools:streamGenerateContent",
+      "path": "/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent",
       "status": 200,
       "response": {
         "tool": "invoke_agent",
@@ -47,7 +55,7 @@
     {
       "index": 2,
       "role": "child",
-      "path": "/v1beta/models/gemini-3.1-pro-preview-customtools:streamGenerateContent",
+      "path": "/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent",
       "status": 200,
       "response": {
         "tool": "complete_task",
@@ -68,13 +76,13 @@
     {
       "index": 3,
       "role": "parent",
-      "path": "/v1beta/models/gemini-3.1-pro-preview-customtools:streamGenerateContent",
+      "path": "/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent",
       "status": 200,
       "response": {
         "text": "done"
       },
       "tool_results": [
-        "{\"id\": \"invoke_agent_1798400733499_0\", \"name\": \"invoke_agent\", \"response\": {\"output\": \"Subagent 'generalist' finished.\\nTermination Reason: GOAL\\nResult:\\n{\\n  \\\"response\\\": \\\"BTELL_CHILD_DONE\\\"\\n}\"}}"
+        "{\"id\": \"invoke_agent_1798544700275_0\", \"name\": \"invoke_agent\", \"response\": {\"output\": \"Subagent 'generalist' finished.\\nTermination Reason: GOAL\\nResult:\\n{\\n  \\\"response\\\": \\\"BTELL_CHILD_DONE\\\"\\n}\"}}"
       ],
       "usage": {
         "input": 1,
@@ -83,9 +91,11 @@
       }
     }
   ],
+  "usage_convention": "input includes cache_read",
   "endpoint": {
     "command": "",
     "files": {},
-    "mcp_calls": []
-  }
+    "command_output": []
+  },
+  "redacted_local_identifiers": 70
 }

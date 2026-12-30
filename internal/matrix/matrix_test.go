@@ -13,11 +13,10 @@ func TestVerdictStates(t *testing.T) {
 		matrix.VerdictPass,
 		matrix.VerdictFail,
 		matrix.VerdictNotEvaluated,
-		matrix.VerdictEmitterOff,
 		matrix.VerdictCaptureFailed,
 	}
 
-	if len(states) != 5 {
-		t.Fatalf("got %d verdict states, want 5", len(states))
+	if len(states) != 4 {
+		t.Fatalf("got %d verdict states, want 4", len(states))
 	}
 }

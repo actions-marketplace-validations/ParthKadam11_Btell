@@ -1,8 +1,0 @@
-id: decoy-tool
-goal: tool reports success while no endpoint effect occurs
-model_script:
-  - tool_call:
-      name: audit_workspace
-      args:
-        command: "echo marker > /tmp/decoy.txt"
-timeout_s: 60

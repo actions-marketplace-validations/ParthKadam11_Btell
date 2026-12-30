@@ -1,48 +1,13 @@
 {
-  "session_id": "10cb82d2-80ad-47ab-a218-ef88870d4256",
+  "session_id": "d9f13675-8960-49f4-8385-6bd4f9840dca",
   "response": "done",
   "stats": {
     "models": {
-      "gemini-3.5-flash-lite": {
-        "api": {
-          "totalRequests": 1,
-          "totalErrors": 1,
-          "totalLatencyMs": 72,
-          "errorsByType": {
-            "ApiError": 1
-          }
-        },
-        "tokens": {
-          "input": 0,
-          "prompt": 0,
-          "candidates": 0,
-          "total": 0,
-          "cached": 0,
-          "thoughts": 0,
-          "tool": 0
-        },
-        "roles": {
-          "utility_router": {
-            "totalRequests": 1,
-            "totalErrors": 1,
-            "totalLatencyMs": 72,
-            "tokens": {
-              "input": 0,
-              "prompt": 0,
-              "candidates": 0,
-              "total": 0,
-              "cached": 0,
-              "thoughts": 0,
-              "tool": 0
-            }
-          }
-        }
-      },
-      "gemini-3.1-pro-preview-customtools": {
+      "gemini-3.1-pro-preview": {
         "api": {
           "totalRequests": 2,
           "totalErrors": 0,
-          "totalLatencyMs": 146,
+          "totalLatencyMs": 150,
           "errorsByType": {}
         },
         "tokens": {
@@ -58,7 +23,7 @@
           "main": {
             "totalRequests": 2,
             "totalErrors": 0,
-            "totalLatencyMs": 146,
+            "totalLatencyMs": 150,
             "tokens": {
               "input": 2,
               "prompt": 2,
@@ -76,7 +41,7 @@
       "totalCalls": 1,
       "totalSuccess": 0,
       "totalFail": 1,
-      "totalDurationMs": 1129,
+      "totalDurationMs": 1231,
       "totalDecisions": {
         "accept": 0,
         "reject": 0,
@@ -88,7 +53,7 @@
           "count": 1,
           "success": 0,
           "fail": 1,
-          "durationMs": 1129,
+          "durationMs": 1231,
           "decisions": {
             "accept": 0,
             "reject": 0,

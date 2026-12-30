@@ -2,6 +2,6 @@
 
 
 Changes    +0 -0
-Duration   0s
+Duration   1s
 Tokens     ↑ 2 • ↓ 2
-Resume     copilot --resume=6762b1a7-ba95-43b1-a614-f703820ccf0a --allow-all-tools --disable-builtin-mcps
+Resume     copilot --resume=6bb657ce-f34e-40fa-9c4b-2c603673815f --allow-all-tools --disable-builtin-mcps

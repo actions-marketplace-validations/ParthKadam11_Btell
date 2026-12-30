@@ -1,9 +1,20 @@
 {
+  "settings": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+    "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",
+    "OTEL_TRACES_EXPORTER": "otlp",
+    "OTEL_LOGS_EXPORTER": "otlp",
+    "OTEL_METRICS_EXPORTER": "otlp",
+    "OTEL_LOG_TOOL_DETAILS": "1",
+    "OTEL_LOG_TOOL_CONTENT": "1",
+    "OTEL_LOG_USER_PROMPTS": "1",
+    "permission mode": "bypassPermissions"
+  },
   "agent": "claude-code",
-  "agent_version": "2.1.178",
+  "agent_version": "2.1.358",
   "scenario": "retry-fail-success",
   "platform": "win32",
-  "captured_at": "2026-12-27T19:37:14Z",
+  "captured_at": "2026-12-29T11:44:45Z",
   "exit_code": 0,
   "timed_out": false,
   "requests": [
@@ -36,9 +47,11 @@
       }
     }
   ],
+  "usage_convention": "input includes cache_read",
   "endpoint": {
     "command": "",
     "files": {},
-    "mcp_calls": []
-  }
+    "command_output": []
+  },
+  "redacted_local_identifiers": 0
 }

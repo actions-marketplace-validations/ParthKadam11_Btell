@@ -4,6 +4,7 @@ import {
   fetchText, fileUrl, formatValue, parseCapture, relevantFields, selectEvidence,
 } from "./capture";
 import type { Capture, EvidenceRecord, TestMeta } from "./capture";
+import type { ProofRecord } from "./reference";
 import type { MatrixRow } from "./types";
 import { Button, TextInput } from "./ui";
 
@@ -53,11 +54,11 @@ function RecordItem({ record, row, all, start, showAll }: {
     .filter(([key, value]) => !/^(user\.|host\.|os\.|process\.|auth\.|terminal\.)|session\.timing|system_instructions|definitions/.test(key) &&
       value !== "" && value !== null)
     .slice(0, 4);
-  const shown = relevant.length || (!showAll && row.check === "cost-attribute-missing") ? relevant : fallback;
+  const shown = relevant.length ? relevant : fallback;
 
   let parent: string | undefined;
   if (row.check === "sub-agent-unlinked" && record.fields.parentSpanId) {
-    parent = all.find((item) => item.fields.spanId === record.fields.parentSpanId)?.name;
+    parent = all.find((item) => item.kind === "Span" && item.fields.spanId === record.fields.parentSpanId)?.name;
   }
 
   return (
@@ -89,34 +90,24 @@ function RecordItem({ record, row, all, start, showAll }: {
   );
 }
 
-function TestObservations({ meta, row }: { meta: TestMeta; row: MatrixRow }) {
+function TestObservations({ meta }: { meta: TestMeta }) {
   const requests = meta.requests ?? [];
   const endpoint = meta.endpoint;
-  const files = Object.entries(endpoint?.files ?? {});
-  const calls = endpoint?.mcp_calls ?? [];
+  const scenario = meta.scenario;
+  const output = endpoint?.command_output ?? [];
 
   return (
     <section className="test-observations">
-      <h3>Independent test record</h3>
-      {row.check === "resolved-command-not-template" || row.check === "tool-success-did-nothing" ? (
+      <h3>What the local model saw</h3>
+      {scenario === "resolved-command" ? (
         <dl className="observation-list">
           {endpoint?.command && (
             <div><dt>Command</dt><dd><code dir="ltr">{endpoint.command}</code></dd></div>
           )}
           <div>
-            <dt>Files written</dt>
-            <dd>
-              {files.length ? files.map(([name, content]) => (
-                <span className="file-result" key={name}><code dir="ltr">{name}</code><code dir="ltr">{content}</code></span>
-              )) : "None"}
-            </dd>
+            <dt>Output returned</dt>
+            <dd>{output.length ? <code dir="ltr">{output.join(", ")}</code> : "None"}</dd>
           </div>
-          {calls.map((call, index) => (
-            <div key={index}>
-              <dt><code>{call.tool}</code></dt>
-              <dd>{call.effect === "none" ? "No effect" : call.effect || (call.is_error ? "Error" : "Completed")}</dd>
-            </div>
-          ))}
         </dl>
       ) : (
         <ol className="request-list">
@@ -128,14 +119,17 @@ function TestObservations({ meta, row }: { meta: TestMeta; row: MatrixRow }) {
                 <div>
                   <div className="request-heading">
                     <strong className={request.status >= 400 ? "request-error" : undefined}>HTTP {request.status}</strong>
-                    {request.role && requests.some((item) => item.role !== request.role) && <span>{request.role === "child" ? "Sub-agent" : "Parent agent"}</span>}
+                    {request.role && requests.some((item) => item.role !== request.role) && <span>{request.role === "child" ? "Sub-agent" : request.role === "parent" ? "Parent agent" : "Other request"}</span>}
                   </div>
                   <p>
                     {response.error ? response.error
                       : response.tool ? <>Called <code>{response.tool}</code></>
                       : response.text ? <code>{response.text}</code> : null}
                   </p>
-                  {request.usage && (row.check === "cached-tokens-miscounted" || row.check === "invisible-retries") && (
+                  {scenario === "policy-denial" && request.tool_results?.[0] && (
+                    <p className="muted">Tool result: <Value value={request.tool_results[0]} /></p>
+                  )}
+                  {request.usage && (scenario === "cache-token-usage" || scenario === "retry-fail-success") && (
                     <p className="muted numeric">
                       {request.usage.input ?? 0} input tokens · {request.usage.cache_read ?? 0} cached · {request.usage.output ?? 0} output
                     </p>
@@ -151,13 +145,10 @@ function TestObservations({ meta, row }: { meta: TestMeta; row: MatrixRow }) {
 }
 
 export function supportingPath(row: MatrixRow) {
-  return row.capture?.endsWith("/otlp.json") &&
-    !row.capture.includes("/smoke/") && !row.capture.includes("/emitter-off/")
-    ? row.capture.replace(/otlp\.json$/, "meta.json")
-    : "";
+  return row.capture?.endsWith("/otlp.json") ? row.capture.replace(/otlp\.json$/, "meta.json") : "";
 }
 
-export function Evidence({ row, files }: { row: MatrixRow; files?: Record<string, string> }) {
+export function Evidence({ row, files, proof }: { row: MatrixRow; files?: Record<string, string>; proof?: ProofRecord[] }) {
   const [capture, setCapture] = useState<Capture | null>(null);
   const [meta, setMeta] = useState<TestMeta | null>(null);
   const [error, setError] = useState(false);
@@ -168,7 +159,6 @@ export function Evidence({ row, files }: { row: MatrixRow; files?: Record<string
   const [limit, setLimit] = useState(5);
   const original = row.capture ?? "";
   const path = files?.[original] ?? original;
-  const telemetry = original.endsWith("/otlp.json");
   const originalSupporting = supportingPath(row);
   const supporting = files?.[originalSupporting] ?? originalSupporting;
 
@@ -178,7 +168,7 @@ export function Evidence({ row, files }: { row: MatrixRow; files?: Record<string
     setMetaError(false);
     if (path) {
       fetchText(path).then((text) => {
-        if (!cancelled) setCapture(parseCapture(text, telemetry));
+        if (!cancelled) setCapture(parseCapture(text, true));
       }).catch(() => { if (!cancelled) setError(true); });
     }
     if (supporting) {
@@ -188,9 +178,9 @@ export function Evidence({ row, files }: { row: MatrixRow; files?: Record<string
       }).catch(() => { if (!cancelled) setMetaError(true); });
     }
     return () => { cancelled = true; };
-  }, [path, supporting, telemetry, attempt]);
+  }, [path, supporting, attempt]);
 
-  const relevant = useMemo(() => capture ? selectEvidence(capture.records, row) : [], [capture, row]);
+  const relevant = useMemo(() => capture ? selectEvidence(capture.records, row, proof) : [], [capture, row, proof]);
   const start = useMemo(() => {
     const times = (capture?.records ?? []).flatMap((record) => record.time === undefined ? [] : [record.time]);
     return times.length ? Math.min(...times) : undefined;
@@ -209,12 +199,9 @@ export function Evidence({ row, files }: { row: MatrixRow; files?: Record<string
 
   if (!path) return <section className="evidence-section"><h3>Evidence</h3><p>No capture is available.</p></section>;
 
-  const costMissing = row.check === "cost-attribute-missing" && capture &&
-    !capture.records.some((record) => Object.keys(record.fields).some((key) => /cost/i.test(key)));
-
   return (
     <section className="evidence-section" aria-label="Captured evidence">
-      {supporting && meta && <TestObservations meta={meta} row={row} />}
+      {supporting && meta && <TestObservations meta={meta} />}
       {metaError && (
         <div className="evidence-error" role="alert">
           <p>Couldn’t load the separate record of what happened during the test. Try again.</p>
@@ -222,12 +209,12 @@ export function Evidence({ row, files }: { row: MatrixRow; files?: Record<string
         </div>
       )}
 
-      <details className="all-evidence" open={!telemetry || undefined}>
-      <summary>{telemetry ? "Browse all recorded data" : "Agent output"}</summary>
+      <details className="all-evidence">
+      <summary>Browse all recorded data</summary>
       <div className="evidence-section nested-evidence">
       <div className="evidence-heading">
-        <h3>{telemetry ? "Captured telemetry" : "Agent output"}</h3>
-        {capture && telemetry && (
+        <h3>Captured telemetry</h3>
+        {capture && (
           <div className="segmented" role="group" aria-label="Evidence records">
             <button type="button" aria-pressed={mode === "relevant"} onClick={() => { setMode("relevant"); setLimit(5); setQuery(""); }}>
               Related <span className="numeric">{relevant.length}</span>
@@ -246,42 +233,8 @@ export function Evidence({ row, files }: { row: MatrixRow; files?: Record<string
         </div>
       ) : !capture ? (
         <div className="evidence-loading" role="status">Loading capture…</div>
-      ) : !telemetry ? (
-        <div className="agent-output">
-          <p className="missing-note">No OpenTelemetry was emitted during this test.</p>
-          {capture.documents.length === 0 ? (
-            <pre dir="ltr">{capture.text.trim() || "The output file is empty."}</pre>
-          ) : (
-            <Fields fields={capture.documents.flatMap((doc, index): [string, unknown][] => {
-              if (!doc || typeof doc !== "object") return [[String(index + 1), doc]];
-              if (capture.documents.length > 1) {
-                const { type, ...rest } = doc;
-                const content = rest.item ?? rest.usage ?? rest;
-                const values = content && typeof content === "object"
-                  ? Object.entries(content as Record<string, unknown>)
-                    .filter(([key]) => key !== "id")
-                    .map(([key, value]) => `${key.replace(/_/g, " ")}: ${formatValue(value)}`)
-                  : [];
-                return values.length ? [[String(type ?? index + 1), values.join("\n")]] : [[String(type ?? index + 1), String(type ?? "").split(".").pop()]];
-              }
-              const fields: [string, unknown][] = [];
-              for (const key of ["result", "response", "is_error", "terminal_reason"]) {
-                if (key in doc) fields.push([key, doc[key]]);
-              }
-              if (doc.usage && typeof doc.usage === "object") {
-                for (const key of ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]) {
-                  if (key in doc.usage) fields.push([key, doc.usage[key]]);
-                }
-              }
-              return fields;
-            })} />
-          )}
-        </div>
       ) : (
         <>
-          {costMissing && mode === "relevant" && (
-            <p className="missing-note">No cost field appears in any of the {capture.records.length} captured records.</p>
-          )}
           {mode === "all" && (
             <div className="evidence-search">
               <label className="sr-only" htmlFor="evidence-search">Search captured telemetry</label>

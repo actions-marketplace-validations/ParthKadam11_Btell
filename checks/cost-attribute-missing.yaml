@@ -1,7 +1,0 @@
-id: cost-attribute-missing
-gap: no standard cost attribute and estimates unmarked
-source: AAIF PR 71
-applies_to: [span, metric]
-assert: |
-  cost must use a standard attribute or explicitly mark estimates and source
-evidence: cost attribute and estimate marker

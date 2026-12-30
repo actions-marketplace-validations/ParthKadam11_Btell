@@ -6,6 +6,8 @@ import { Button, SelectField, TextInput } from "./ui";
 type Option = { label: string; description: string; choices?: string[] };
 
 const exporters = ["otlp", "none", "console"];
+// Settings that only make sense inside the test. They stay out of exported configuration.
+const testOnly = ["permission mode", "approval mode", "approval_policy", "sandbox", "windows.sandbox", "features.multi_agent", "model", "policy", "permissions", "COPILOT_OFFLINE"];
 const binary = ["1", "0"];
 const boolean = ["true", "false"];
 const codexExporters = ["otlp-http", "none"];
@@ -32,15 +34,15 @@ const options: Record<string, Option> = {
   GEMINI_TELEMETRY_USE_COLLECTOR: { label: "Use a collector", description: "Send telemetry to an OpenTelemetry Collector.", choices: boolean },
   GEMINI_TELEMETRY_LOG_PROMPTS: { label: "User prompts", description: "Include the text of user prompts.", choices: boolean },
   "approval mode": { label: "Approval mode", description: "Controls how Gemini CLI approves tool calls.", choices: ["default", "auto_edit", "yolo", "plan"] },
+  "windows.sandbox": { label: "Windows sandbox", description: "The sandbox backend the test used on Windows." },
+  model: { label: "Test model", description: "The model name the test requested from the local model." },
   policy: { label: "Test policy", description: "The policy used to block a command during this test." },
   COPILOT_OTEL_ENABLED: { label: "Enable telemetry", description: "Turn GitHub Copilot CLI's telemetry on or off.", choices: boolean },
-  COPILOT_OFFLINE: { label: "Offline mode", description: "The test enabled offline mode to use a local model. Turn it off when using your usual Copilot provider.", choices: boolean },
+  COPILOT_OFFLINE: { label: "Offline mode", description: "The test ran offline with a local model.", choices: boolean },
   COPILOT_OTEL_FILE_EXPORTER_PATH: { label: "Telemetry file", description: "Path of the file where Copilot writes telemetry." },
   OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT: { label: "Capture content", description: "Controls whether prompts and tool content are recorded.", choices: ["SPAN_ONLY", "NO_CONTENT", "EVENT_ONLY", "SPAN_AND_EVENT"] },
   permissions: { label: "Test permissions", description: "The permission flags used during this test." },
 };
-
-const dedicated = ["retry-fail-success", "resolved-command", "sub-agent", "decoy-tool", "cache-token-usage", "policy-denial"];
 
 type Format = "powershell" | "bash" | "file";
 
@@ -75,9 +77,6 @@ function render(agent: string, values: Record<string, string>, endpoint: string,
   const base = endpoint.trim().replace(/\/+$/, "");
   if (agent === "codex-cli") {
     const lines = ["# Merge these settings into ~/.codex/config.toml (CODEX_HOME/config.toml)."];
-    if (values.approval_policy) lines.push(`approval_policy = ${JSON.stringify(values.approval_policy)}`);
-    if (values.sandbox) lines.push(`sandbox_mode = ${JSON.stringify(values.sandbox)}`);
-    if (values["features.multi_agent"]) lines.push("", "[features]", `multi_agent = ${values["features.multi_agent"]}`);
     lines.push("", "[otel]");
     for (const [key, signal] of [["exporter", "logs"], ["trace_exporter", "traces"], ["metrics_exporter", "metrics"]]) {
       const value = values[`otel.${key}`];
@@ -92,7 +91,7 @@ function render(agent: string, values: Record<string, string>, endpoint: string,
 
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(values)) {
-    if (/^[A-Z][A-Z0-9_]*$/.test(key)) env[key] = value;
+    if (/^[A-Z][A-Z0-9_]*$/.test(key) && !testOnly.includes(key)) env[key] = value;
   }
   if (agent === "claude-code") {
     env.OTEL_EXPORTER_OTLP_ENDPOINT = base;
@@ -103,28 +102,14 @@ function render(agent: string, values: Record<string, string>, endpoint: string,
 
   const lines = Object.entries(env).map(([key, value]) =>
     format === "powershell" ? `$env:${key} = ${quote(value, format)}` : `export ${key}=${quote(value, format)}`);
-  lines.push("");
-  if (agent === "claude-code") {
-    lines.push(`claude${values["permission mode"] ? ` --permission-mode ${quote(values["permission mode"], format)}` : ""}`);
-  } else if (agent === "gemini-cli") {
-    if (values.policy) lines.push("# Add --policy <path> to load your own policy file.");
-    lines.push(`gemini${values["approval mode"] ? ` --approval-mode ${quote(values["approval mode"], format)}` : ""}`);
-  } else if (agent === "copilot-cli") {
-    if (values.permissions) {
-      lines.push("# Test permissions: " + values.permissions);
-      lines.push("# The command below starts Copilot with your usual permissions.");
-    }
-    lines.push("copilot");
-  }
+  lines.push("", agent === "claude-code" ? "claude" : agent === "gemini-cli" ? "gemini" : "copilot");
   return lines.join("\n") + "\n";
 }
 
 export function Configuration({ row, detail }: { row: MatrixRow; detail: Detail }) {
   const id = useId();
   const original = Object.fromEntries(Object.entries(detail.conditions.settings).map(([key, value]) => [key, String(value)]));
-  const initialEndpoint = detail.conditions.scenario === "smoke" || detail.conditions.scenario === "emitter-off"
-    ? `http://127.0.0.1:${row.agent === "codex-cli" ? 4319 : row.agent === "gemini-cli" ? 4321 : 4318}`
-    : "http://127.0.0.1:4318";
+  const initialEndpoint = "http://127.0.0.1:4318";
   const [values, setValues] = useState<Record<string, string>>(original);
   const [endpoint, setEndpoint] = useState(initialEndpoint);
   const [format, setFormat] = useState<Format>(row.agent === "codex-cli" ? "file" : "powershell");
@@ -137,7 +122,6 @@ export function Configuration({ row, detail }: { row: MatrixRow; detail: Detail 
   const error = row.agent === "copilot-cli" ? "" : endpointError(endpoint.trim());
   const modified = changed.length > 0 || endpoint !== initialEndpoint || manual !== null;
   const scenario = detail.conditions.scenario;
-  const testScenario = dedicated.includes(scenario) ? scenario : "sub-agent";
   const testFile = `btell-${row.agent}-config.json`;
 
   function update(key: string, value: string) {
@@ -172,12 +156,12 @@ export function Configuration({ row, detail }: { row: MatrixRow; detail: Detail 
         {modified && <button type="button" className="text-button" onClick={reset}>Reset to test settings</button>}
       </div>
       <p className="small-note">
-        Adjust the settings used in this test, then copy or download the configuration for your own environment.
+        Adjust the telemetry settings used in this test, then copy or download them for your own environment. Permission and other test-only settings are left out. Content capture is on here and can record sensitive data.
       </p>
       <details className="reproduce config-details">
         <summary>Edit agent settings{changed.length > 0 ? ` (${changed.length} changed)` : ""}</summary>
         <div className="config-grid">
-          {Object.keys(original).map((key, index) => {
+          {Object.keys(original).filter((key) => !testOnly.includes(key)).map((key, index) => {
             const option = options[key];
             const fieldId = `${id}-${index}`;
             const isChanged = values[key] !== original[key];
@@ -188,9 +172,7 @@ export function Configuration({ row, detail }: { row: MatrixRow; detail: Detail 
               <div className={`config-field${isChanged ? " config-changed" : ""}`} key={key}>
                 <label htmlFor={fieldId}>{option?.label ?? key}</label>
                 <code>{key}</code>
-                {key === "policy" || key === "permissions" ? (
-                  <TextInput id={fieldId} value={values[key]} readOnly aria-describedby={`${fieldId}-help`} />
-                ) : choices ? (
+                {choices ? (
                   <SelectField id={fieldId} label={option?.label ?? key} value={values[key]}
                     onChange={(value) => update(key, value)}
                     options={choices.map((choice) => ({ value: choice, label: choice }))} />
@@ -252,11 +234,10 @@ export function Configuration({ row, detail }: { row: MatrixRow; detail: Detail 
         <p className="small-note">
           Download the settings selected above and run them with Btell's local test model.
           The test saves its output in a separate temporary folder.
-          {testScenario !== scenario && ` This will run the sub-agent test because the original ${scenario === "emitter-off" ? "disabled-telemetry" : "basic"} test uses a separate script.`}
           {manual !== null && " Direct edits to the configuration text are excluded from this test file."}
         </p>
         <Button size="small" onClick={() => {
-          downloadFile(testFile, JSON.stringify({ agent: row.agent, scenario: testScenario, settings: values }, null, 2) + "\n");
+          downloadFile(testFile, JSON.stringify({ agent: row.agent, scenario, settings: values }, null, 2) + "\n");
           setStatus(`Downloaded ${testFile}.`);
         }}>Download test settings</Button>
         <pre className="config-command" dir="ltr"><code>{`python scripts/capture.py --config ${testFile}`}</code></pre>

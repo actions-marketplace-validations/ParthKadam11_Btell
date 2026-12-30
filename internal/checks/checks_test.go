@@ -13,7 +13,7 @@ func TestLoadAllChecks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadAll: %v", err)
 	}
-	if len(loaded) != 13 {
-		t.Fatalf("loaded = %d, want 13", len(loaded))
+	if len(loaded) != 11 {
+		t.Fatalf("loaded = %d, want 11", len(loaded))
 	}
 }

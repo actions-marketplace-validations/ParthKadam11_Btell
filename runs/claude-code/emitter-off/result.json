@@ -1,8 +1,0 @@
-{
-    "agent":  "claude-code",
-    "verdict":  "FAIL",
-    "capture":  "runs/claude-code/emitter-off/claude.json",
-    "scenario":  "emitter-off",
-    "reason":  "agent succeeded with no OTLP capture and no negative signal",
-    "agent_version":  "2.1.178"
-}

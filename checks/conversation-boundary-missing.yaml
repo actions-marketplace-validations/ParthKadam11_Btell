@@ -1,7 +1,7 @@
 id: conversation-boundary-missing
-gap: conversation boundary marker missing
+gap: records cannot be grouped into one conversation
 source: AAIF PR 71
 applies_to: [span, log]
 assert: |
-  a new user turn must have a conversation boundary marker
-evidence: interaction id + boundary record
+  Every model and tool record must carry a conversation or session identifier, or inherit one from an ancestor span. In the controlled scenario, which runs one conversation, each identifier field must hold a single value. This checks grouping only; it does not require a marker for the start of a turn.
+evidence: conversation or session identifier on model and tool records

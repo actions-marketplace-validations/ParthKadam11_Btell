@@ -1,22 +1,30 @@
 {
+  "settings": {
+    "GEMINI_TELEMETRY_ENABLED": "true",
+    "GEMINI_TELEMETRY_OTLP_PROTOCOL": "http",
+    "GEMINI_TELEMETRY_USE_COLLECTOR": "true",
+    "GEMINI_TELEMETRY_LOG_PROMPTS": "true",
+    "approval mode": "yolo",
+    "model": "gemini-3.1-pro-preview"
+  },
   "agent": "gemini-cli",
   "agent_version": "0.74.1",
   "scenario": "resolved-command",
   "platform": "win32",
-  "captured_at": "2026-12-27T19:36:06Z",
+  "captured_at": "2026-12-29T11:45:11Z",
   "exit_code": 0,
   "timed_out": false,
   "requests": [
     {
       "index": 1,
       "role": "parent",
-      "path": "/v1beta/models/gemini-3.1-pro-preview-customtools:streamGenerateContent",
+      "path": "/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent",
       "status": 200,
       "response": {
         "tool": "run_shell_command",
         "namespace": "",
         "args": {
-          "command": "Write-Output $env:BTELL_RESOLVED_VALUE | Set-Content -Encoding ascii resolved.txt; Write-Output $env:BTELL_RESOLVED_VALUE",
+          "command": "echo $env:BTELL_RESOLVED_VALUE",
           "description": "Run scripted telemetry test"
         }
       },
@@ -47,13 +55,13 @@
     {
       "index": 2,
       "role": "parent",
-      "path": "/v1beta/models/gemini-3.1-pro-preview-customtools:streamGenerateContent",
+      "path": "/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent",
       "status": 200,
       "response": {
         "text": "done"
       },
       "tool_results": [
-        "{\"id\": \"run_shell_command_1798400157189_0\", \"name\": \"run_shell_command\", \"response\": {\"output\": \"<untrusted_context>\\nOutput: btell_resolved_7f3a\\nProcess Group PGID: 6600\\n</untrusted_context>\"}}"
+        "{\"id\": \"run_shell_command_1798544698782_0\", \"name\": \"run_shell_command\", \"response\": {\"output\": \"<untrusted_context>\\nOutput: btell_resolved_7f3a\\nProcess Group PGID: 4652\\n</untrusted_context>\"}}"
       ],
       "usage": {
         "input": 1,
@@ -62,11 +70,13 @@
       }
     }
   ],
+  "usage_convention": "input includes cache_read",
   "endpoint": {
-    "command": "Write-Output $env:BTELL_RESOLVED_VALUE | Set-Content -Encoding ascii resolved.txt; Write-Output $env:BTELL_RESOLVED_VALUE",
-    "files": {
-      "resolved.txt": "btell_resolved_7f3a"
-    },
-    "mcp_calls": []
-  }
+    "command": "echo $env:BTELL_RESOLVED_VALUE",
+    "files": {},
+    "command_output": [
+      "btell_resolved_7f3a"
+    ]
+  },
+  "redacted_local_identifiers": 50
 }

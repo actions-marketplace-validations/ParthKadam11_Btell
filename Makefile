@@ -1,9 +1,9 @@
 SHELL := /bin/sh
 
-.PHONY: matrix smoke-claude smoke-codex
+.PHONY: matrix check-capture web parity site capture security
 
 matrix:
-	go run ./cmd/runner matrix
+	go run ./cmd/runner matrix --require-complete
 	python scripts/reference.py
 
 check-capture:
@@ -12,14 +12,14 @@ check-capture:
 web:
 	cd web && npm ci && npm run build
 
+parity:
+	cd web && npm run parity
+
 site: matrix
 	cd web && npm run dev
 
-smoke-claude:
-	pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-claude.ps1
-
-smoke-codex:
-	pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-codex.ps1
+capture:
+	python scripts/capture.py
 
 .PHONY: check test lint fmt build tools
 

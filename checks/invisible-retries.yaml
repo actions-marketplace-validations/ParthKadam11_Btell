@@ -1,7 +1,7 @@
 id: invisible-retries
-gap: retries invisible and failed attempt tokens absent
+gap: retries of a model call are invisible
 source: AAIF PR 71
 applies_to: [span, log]
 assert: |
-  every retry attempt must be linked and failed attempt tokens included
-evidence: attempt ids + token attributes
+  When a failed model request is retried, telemetry must show it: either the failed attempt and the successful retry share an identifier, or the call carries an attempt or retry count. The failed response in this scenario reports no tokens, so token loss is not tested.
+evidence: failed and successful attempts or an attempt count + requests seen by the stub model

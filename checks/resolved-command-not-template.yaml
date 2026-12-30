@@ -1,7 +1,7 @@
 id: resolved-command-not-template
-gap: logged command is template rather than resolved command
+gap: a command that uses a variable cannot be traced from its record
 source: Origin 2026
 applies_to: [span, log]
 assert: |
-  logged command must match the resolved command that executed
-evidence: logged command + endpoint resolved command
+  Keeping the command as the model wrote it is allowed. In the controlled scenario the command prints an environment variable, and the same tool call must record either the expanded command or output that shows the value. This scenario does not test commands that print nothing. On other captures a per-call process ID also counts, output does not count when the variable picks the target of a change, and a credential exposed in clear text fails.
+evidence: logged command + expanded command or tool output + the value seen by the stub model

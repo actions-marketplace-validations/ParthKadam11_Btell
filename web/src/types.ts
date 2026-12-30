@@ -1,4 +1,4 @@
-export type Verdict = "PASS" | "FAIL" | "NOT-EVALUATED" | "EMITTER-OFF" | "capture-failed";
+export type Verdict = "PASS" | "FAIL" | "NOT-EVALUATED" | "capture-failed";
 
 export type Evidence = {
   span_id?: string;
@@ -20,7 +20,6 @@ export type MatrixRow = {
   reason?: string;
   evidence?: Evidence;
   fix?: string;
-  needs_review?: boolean;
   reproduce?: string;
 };
 
@@ -29,7 +28,6 @@ export type OwnResult = {
   check: string;
   verdict: Verdict;
   evidence: Evidence;
-  fix: string;
+  fix?: string;
   capture?: string;
-  needs_review?: boolean;
 };

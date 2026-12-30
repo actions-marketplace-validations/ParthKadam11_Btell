@@ -1,7 +1,7 @@
 import type { MatrixRow } from "./types";
 
 export type ProofField = { name: string; value?: unknown; missing?: boolean };
-export type ProofRecord = { kind: string; name: string; fields: ProofField[]; count?: number };
+export type ProofRecord = { kind: string; name: string; span_id?: string; fields: ProofField[]; count?: number };
 export type Detail = {
   finding: string;
   rule: string;
@@ -57,13 +57,11 @@ export const priorities: Record<string, string> = {
   "denied-as-executed": "Security",
   "resolved-command-not-template": "Security",
   "cached-tokens-miscounted": "Usage",
-  "cost-attribute-missing": "Usage",
+  "cost-source-unmarked": "Usage",
   "token-usage-double-counted": "Usage",
   "conversation-boundary-missing": "Monitoring",
-  "emitter-off-empty": "Monitoring",
   "invisible-retries": "Monitoring",
   "sub-agent-unlinked": "Monitoring",
-  "tool-success-did-nothing": "Monitoring",
 };
 
 export const presets: Record<string, { label: string; checks: string[] }> = {
@@ -73,11 +71,11 @@ export const presets: Record<string, { label: string; checks: string[] }> = {
   },
   usage: {
     label: "Usage and cost",
-    checks: ["cached-tokens-miscounted", "cost-attribute-missing", "token-usage-double-counted"],
+    checks: ["cached-tokens-miscounted", "cost-source-unmarked", "token-usage-double-counted"],
   },
   monitoring: {
     label: "Monitoring",
-    checks: ["conversation-boundary-missing", "emitter-off-empty", "invisible-retries", "sub-agent-unlinked"],
+    checks: ["conversation-boundary-missing", "invisible-retries", "sub-agent-unlinked"],
   },
 };
 
@@ -107,52 +105,22 @@ const normalized: Record<string, string> = {
   "denied-action-not-recorded": "btell.permission.recorded",
   "denied-as-executed": "btell.tool.outcome",
   "conversation-boundary-missing": "btell.conversation.id",
-  "cost-attribute-missing": "btell.cost",
+  "cost-source-unmarked": "btell.cost",
   "token-usage-double-counted": "btell.tokens",
   "cached-tokens-miscounted": "btell.cache_tokens",
   "invisible-retries": "btell.request.correlation",
   "resolved-command-not-template": "btell.command",
   "sub-agent-unlinked": "btell.parent",
-  "tool-success-did-nothing": "btell.tool.reported_result",
 };
 
 export function collectorConfig(row: MatrixRow, detail: Detail): string {
-  if (row.check === "emitter-off-empty") {
-    return `# Receive independent launcher heartbeats as OTLP logs.
-# Configure each managed launcher to send btell.agent.heartbeat.
-receivers:
-  otlp:
-    protocols:
-      http:
-        endpoint: 0.0.0.0:4318
-processors:
-  batch: {}
-exporters:
-  debug:
-    verbosity: basic
-service:
-  pipelines:
-    traces:
-      receivers: [otlp]
-      processors: [batch]
-      exporters: [debug]
-    logs:
-      receivers: [otlp]
-      processors: [batch]
-      exporters: [debug]
-    metrics:
-      receivers: [otlp]
-      processors: [batch]
-      exporters: [debug]
-`;
-  }
   const statements: Record<string, string[]> = { traces: [], logs: [] };
   const seen = new Set<string>();
   for (const record of detail.records) {
     const pipeline = record.kind === "Span" ? "traces" : record.kind === "Log" ? "logs" : "";
     if (!pipeline) continue;
     for (const field of record.fields) {
-      if (field.missing || field.name.startsWith("event.") || field.name === "status") continue;
+      if (field.missing || field.name.startsWith("event.") || field.name.startsWith("status")) continue;
       let target = normalized[row.check] ?? "btell.value";
       if (row.check === "token-usage-double-counted" || row.check === "cached-tokens-miscounted") {
         const name = field.name.toLowerCase();
@@ -161,21 +129,16 @@ service:
         else if (name.includes("input")) target = "btell.tokens.input";
         else if (name.includes("output")) target = "btell.tokens.output";
         else continue;
-      } else if (row.check === "cost-attribute-missing" && row.verdict !== "PASS") {
-        continue;
       }
       let source = `attributes[${JSON.stringify(field.name)}]`;
-      if (record.kind === "Span" && ["spanId", "parentSpanId", "traceId"].includes(field.name)) {
+      if (["spanId", "parentSpanId", "traceId"].includes(field.name)) {
         source = { spanId: "span_id", parentSpanId: "parent_span_id", traceId: "trace_id" }[field.name]!;
       }
       const conditions = [
         record.kind === "Log" ? `attributes["event.name"] == ${JSON.stringify(record.name)}` : `name == ${JSON.stringify(record.name)}`,
         `${source} != nil`,
       ];
-      if (record.name === "codex.sse_event") conditions.push('attributes["event.kind"] == "response.completed"');
-      if (row.check === "sub-agent-unlinked" && record.name === "codex.tool_result") {
-        conditions.push('attributes["tool_name"] == "spawn_agent"');
-      }
+      if (record.name === "codex.sse_event" && field.name.includes("token")) conditions.push('attributes["event.kind"] == "response.completed"');
       // Preserve every source field when a check uses several related attributes.
       if (!["token-usage-double-counted", "cached-tokens-miscounted"].includes(row.check)) {
         const suffix = field.name.replace(/[^a-zA-Z0-9]+/g, "_");
@@ -197,7 +160,7 @@ service:
     "  otlp:",
     "    protocols:",
     "      http:",
-    "        endpoint: 0.0.0.0:4318",
+    "        endpoint: localhost:4318",
     "processors:",
     "  transform:",
     "    error_mode: ignore",

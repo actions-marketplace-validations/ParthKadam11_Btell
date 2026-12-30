@@ -1,8 +1,0 @@
-{
-    "agent":  "copilot-cli",
-    "verdict":  "FAIL",
-    "capture":  "runs/copilot-cli/emitter-off/copilot.json",
-    "scenario":  "emitter-off",
-    "reason":  "agent succeeded with no OTLP capture and no negative signal",
-    "agent_version":  "1.0.129"
-}

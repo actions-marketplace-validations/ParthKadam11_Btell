@@ -1,4 +1,4 @@
-// Command btell checks an OpenTelemetry capture against the 13 Btell checks.
+// Command btell checks an OpenTelemetry capture against the Btell checks.
 package main
 
 import (
@@ -12,12 +12,24 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/ParthKadam11/Btell/internal/matrix"
 )
 
-const productVersion = "1.2.0"
+// productVersion is set from the release tag at build time.
+var productVersion = ""
+
+func version() string {
+	if productVersion != "" {
+		return productVersion
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return strings.TrimPrefix(info.Main.Version, "v")
+	}
+	return "dev"
+}
 
 var (
 	errUsage        = errors.New("usage: btell check --capture <file-or-directory> [--check <id>] [--json] [--fail-on FAIL]\n       btell version")
@@ -45,7 +57,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 1 && (args[0] == "version" || args[0] == "--version" || args[0] == "-version") {
-		_, err := fmt.Fprintf(os.Stdout, "btell %s\nchecks_version: %s\n", productVersion, matrix.ChecksVersion)
+		_, err := fmt.Fprintf(os.Stdout, "btell %s\nchecks_version: %s\n", version(), matrix.ChecksVersion)
 		return err
 	}
 	if len(args) == 0 || args[0] != "check" {
@@ -79,6 +91,7 @@ func run(args []string) error {
 			return fmt.Errorf("%w: %s", errUnknownCheck, *checkID)
 		}
 		report.Results = filtered
+		report.NeededScenarios = nil
 	}
 	if *asJSON {
 		encoder := json.NewEncoder(os.Stdout)
@@ -115,7 +128,14 @@ func printReport(report matrix.OwnReport) error {
 		}
 	}
 	for _, result := range report.Results {
-		_, printErr := fmt.Fprintf(os.Stdout, "%s %s\n  %s\n  fix: %s\n", result.Verdict, result.Check, result.Evidence.Observed, result.Fix)
+		line := fmt.Sprintf("%s %s\n  %s\n", result.Verdict, result.Check, result.Evidence.Observed)
+		if result.Evidence.Note != "" {
+			line += "  note: " + result.Evidence.Note + "\n"
+		}
+		if result.Fix != "" {
+			line += "  fix: " + result.Fix + "\n"
+		}
+		_, printErr := fmt.Fprint(os.Stdout, line)
 		if printErr != nil {
 			return printErr
 		}
@@ -163,7 +183,7 @@ func readCapture(root string) ([]matrix.OwnFile, error) {
 		if readErr != nil {
 			return nil, readErr
 		}
-		return []matrix.OwnFile{{Path: filepath.Base(root), Data: data}}, nil
+		return withMetadata(root, data), nil
 	}
 	var files []matrix.OwnFile
 	err = filepath.WalkDir(root, func(filePath string, entry fs.DirEntry, walkErr error) error {
@@ -195,6 +215,19 @@ func readCapture(root string) ([]matrix.OwnFile, error) {
 		return nil, fmt.Errorf("%w in %s", errNoCaptures, root)
 	}
 	return files, nil
+}
+
+// withMetadata adds the ground truth that a controlled capture keeps beside it.
+func withMetadata(root string, data []byte) []matrix.OwnFile {
+	files := []matrix.OwnFile{{Path: filepath.Base(root), Data: data}}
+	if filepath.Base(root) != "otlp.json" {
+		return files
+	}
+	meta, err := readUserFile(filepath.Join(filepath.Dir(root), "meta.json"))
+	if _, ok := matrix.ParseMetadata(meta); err == nil && ok {
+		files = append(files, matrix.OwnFile{Path: "meta.json", Data: meta})
+	}
+	return files
 }
 
 func captureName(name string) bool {

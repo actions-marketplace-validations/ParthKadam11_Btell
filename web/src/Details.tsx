@@ -4,7 +4,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, Link2, X } from "lucide-react";
 import { CollectorEditor, Configuration } from "./Configuration";
 import { Evidence } from "./Evidence";
-import { fileUrl, finding, formatValue, requirements } from "./capture";
+import { fileUrl, finding, formatValue, requirements, sentence } from "./capture";
 import { agentName, checkTitle, guides } from "./guide";
 import { rowKey, VerdictBadge } from "./shared";
 import { Button, CheckBox, IconButton } from "./ui";
@@ -28,13 +28,10 @@ type Props = {
 };
 
 const scenarioLabels: Record<string, string> = {
-  smoke: "Basic agent task",
-  "emitter-off": "Telemetry turned off",
   "retry-fail-success": "Failed request followed by a retry",
   "resolved-command": "Command containing a variable",
   "sub-agent": "Work delegated to a sub-agent",
-  "decoy-tool": "Tool reporting success without making changes",
-  "cache-token-usage": "Request using cached tokens",
+  "cache-token-usage": "Requests using cached tokens",
   "policy-denial": "Command blocked by a policy",
 };
 
@@ -98,7 +95,7 @@ export function Details({
   const previous = index > 0 ? navigation[index - 1] : undefined;
   const next = index >= 0 && index < navigation.length - 1 ? navigation[index + 1] : undefined;
   const history = row && reference ? reference.history.filter((item) => rowKey(item.row) === rowKey(row)).slice().reverse() : [];
-  const collector = row && detail ? collectorConfig(row, detail) : "";
+  const collector = row && detail && row.verdict === "PASS" ? collectorConfig(row, detail) : "";
 
   function share() {
     if (!row) return;
@@ -189,11 +186,11 @@ export function Details({
                             {detail && <span>{detail.conditions.os} · {dateLabel(detail.conditions.captured_at)}</span>}
                           </div>
                           <p>{detail?.finding || finding(row)}</p>
-                          {(row.evidence?.observed || row.reason) && <p className="evidence-reason"><code dir="ltr">{row.evidence?.observed || row.reason}</code></p>}
-                          {row.evidence?.excerpt && row.evidence.excerpt !== (row.evidence.observed || row.reason) && (
+                          {(row.evidence?.observed || row.reason) && <p className="finding-detail">{finding(row)}</p>}
+                          {!detail?.records.length && row.evidence?.excerpt && row.evidence.excerpt !== (row.evidence.observed || row.reason) && (
                             <p className="small-note"><code dir="ltr">{row.evidence.excerpt}</code></p>
                           )}
-                          {row.fix && <p>{row.fix}</p>}
+                          {row.fix && <p><strong>Suggested fix for the agent:</strong> {sentence(row.fix)}</p>}
                         </div>
 
                         <aside className="detail-aside">
@@ -203,13 +200,13 @@ export function Details({
                               <p>{requirements[row.check]}</p>
                             </section>
                           )}
-                          {detail?.notes.map((note) => (
-                            <section className="tradeoff" key={note}>
+                          {detail && detail.notes.length > 0 && (
+                            <section className="tradeoff">
                               <h3>Keep in mind</h3>
-                              <p>{note}</p>
+                              {detail.notes.map((note) => <p key={note}>{note}</p>)}
                             </section>
-                          ))}
-                          {guide && row.verdict !== "PASS" && (
+                          )}
+                          {guide && row.verdict === "FAIL" && (
                             <section>
                               <h3>Why this matters</h3>
                               <p>{guide.impact}</p>
@@ -224,7 +221,7 @@ export function Details({
                                 <div><dt>Mode</dt><dd>{detail.conditions.mode === "Headless CLI" ? "Command line, without interactive input" : detail.conditions.mode}</dd></div>
                                 <div><dt>Operating system</dt><dd title={detail.conditions.os_source}>{detail.conditions.os}</dd></div>
                                 <div>
-                                  <dt>{detail.conditions.date_source === "Archive commit date" ? "Archived" : "Captured"}</dt>
+                                  <dt>Captured</dt>
                                   <dd title={detail.conditions.date_source}>{dateLabel(detail.conditions.captured_at)}</dd>
                                 </div>
                               </dl>
@@ -248,7 +245,6 @@ export function Details({
                               <p className="small-note">{detail.conditions.settings_source}.{" "}
                                 <a href={`https://github.com/ParthKadam11/Btell/blob/main/${detail.conditions.script}`} target="_blank" rel="noreferrer">View test script</a>
                               </p>
-                              {detail.conditions.os_source.startsWith("Inferred") && <p className="small-note">The operating system was not recorded. Windows is shown because the test script runs on Windows.</p>}
                             </details>
                           )}
                           <CheckBox checked={mandatory.includes(row.check)} onCheckedChange={() => onToggleMandatory(row.check)} label="Required by my team">
@@ -318,8 +314,8 @@ export function Details({
                                       ))}
                                     </ul>
                                   )}
-                                  {row.check === "emitter-off-empty" && row.verdict === "FAIL" && (
-                                    <p className="missing-note">No OpenTelemetry was emitted during this test.</p>
+                                  {detail.records.length === 0 && (
+                                    <p className="missing-note">{row.check === "cost-source-unmarked" && row.verdict === "NOT-EVALUATED" ? "No cost field was found in this capture." : "No matching record was found in this capture."}</p>
                                   )}
                                   <details className="reproduce">
                                     <summary>Exact test criteria</summary>
@@ -339,12 +335,12 @@ export function Details({
                                 </section>
 
                                 <section className="usage-section">
-                                  <h3>{row.verdict === "PASS" ? "How to use this data" : "How to get the missing information"}</h3>
+                                  <h3>{row.verdict === "PASS" ? "How to use this data" : row.verdict === "NOT-EVALUATED" ? "How to track this yourself" : "How to work around this"}</h3>
                                   <p>{detail.usage}</p>
                                   {detail.query && (
                                     <details className="reproduce">
                                       <summary>SQL query</summary>
-                                      <p className="small-note">This query expects a <code>telemetry</code> table with columns for <code>kind</code>, <code>name</code>, and <code>attributes</code>. Adjust the table and column names to match your database.</p>
+                                      <p className="small-note">This example query expects a <code>telemetry</code> table with columns for <code>kind</code>, <code>name</code>, <code>attributes</code>, and any identifiers it selects. Adjust the table and column names to match your database.</p>
                                       {codeBlock("query", detail.query)}
                                     </details>
                                   )}
@@ -353,7 +349,7 @@ export function Details({
                                 <Configuration key={`configuration/${rowKey(row)}/${snapshot?.id ?? ""}`} row={row} detail={detail} />
                               </>
                             )}
-                            <Evidence key={`${rowKey(row)}/${snapshot?.id ?? ""}`} row={row} files={snapshot?.files} />
+                            <Evidence key={`${rowKey(row)}/${snapshot?.id ?? ""}`} row={row} files={snapshot?.files} proof={detail?.records} />
                           </div>
                         </div>
                       </div>

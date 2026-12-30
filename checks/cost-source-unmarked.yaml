@@ -1,0 +1,7 @@
+id: cost-source-unmarked
+gap: reported cost does not say where it came from
+source: AAIF PR 71
+applies_to: [span, log, metric]
+assert: |
+  Reporting cost is optional, and a capture without cost is not scored. Reported cost must come with a source, such as the proposed gen_ai.usage.cost.source, or be marked as an estimate. github.copilot.cost is left out because GitHub documents it as a billing multiplier that is not a monetary value.
+evidence: cost value + cost source or estimate marker

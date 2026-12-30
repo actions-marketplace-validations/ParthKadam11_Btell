@@ -1,7 +1,7 @@
 id: token-usage-double-counted
-gap: token usage double or triple counted across spans
+gap: token usage is counted more than once
 source: AAIF PR 71
-applies_to: [span, metric]
+applies_to: [span, log, metric]
 assert: |
-  one logical request must not add token usage to more than one authoritative total
-evidence: request id + span and metric token values
+  Token counts are summed separately for each kind of record and each metric. Every sum must equal the usage the model reported. Totals on records labelled as agent or workflow operations are left out of that sum, following the conclusion of OpenTelemetry semantic-conventions-genai issue 19.
+evidence: token counts per record type + usage reported by the stub model

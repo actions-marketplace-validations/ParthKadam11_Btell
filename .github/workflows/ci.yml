@@ -106,7 +106,7 @@ jobs:
         run: npm run build
         working-directory: web
       - name: Compare browser and Go verdicts
-        run: npx tsx ../scripts/browser_parity.mjs
+        run: npm run parity
         working-directory: web
 
   matrix:

@@ -705,3 +705,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.75rem; line-h
   .config-grid { grid-template-columns: minmax(0, 1fr); }
   .config-section { padding: 0.75rem; }
 }
+
+.tradeoff p + p { margin-top: 0.5rem; }
+.limits-list { margin: 0; padding-left: 1.25rem; list-style: disc; display: grid; gap: 0.375rem; }
+.detail-finding > p ~ p { font-family: inherit; font-size: 0.9375rem; line-height: 1.5; max-inline-size: 70ch; overflow-wrap: anywhere; }

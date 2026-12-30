@@ -1,5 +1,7 @@
-{"type":"thread.started","thread_id":"01a2b901-ba6e-7373-8453-6a844bd5cf32"}
-{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Model metadata for `stub` not found. Defaulting to fallback metadata; this can degrade performance and cause issues."}}
+{"type":"thread.started","thread_id":"01a2c19d-fdf9-7871-acd0-0d7a5fe59f74"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"`[features].multi_agent` is deprecated. It still controls the V1 fallback. `[agents].enabled = false` disables subagent tools even when the model selects a subagent version, unless `[features].multi_agent_v2` is enabled.","severity":"warning"}}
+{"type":"item.completed","item":{"id":"item_1","type":"error","message":"`[features].multi_agent` is deprecated. It still controls the V1 fallback. `[agents].enabled = false` disables subagent tools even when the model selects a subagent version, unless `[features].multi_agent_v2` is enabled.","severity":"warning"}}
+{"type":"item.completed","item":{"id":"item_2","type":"error","message":"Model metadata for `stub` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.","severity":"warning"}}
 {"type":"turn.started"}
-{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"done"}}
+{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"done"}}
 {"type":"turn.completed","usage":{"input_tokens":1,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":1,"reasoning_output_tokens":0}}

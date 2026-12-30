@@ -1,8 +1,0 @@
-{
-    "agent":  "gemini-cli",
-    "verdict":  "FAIL",
-    "capture":  "runs/gemini-cli/emitter-off/gemini.json",
-    "scenario":  "emitter-off",
-    "reason":  "agent succeeded with no OTLP capture and no negative signal",
-    "agent_version":  "0.74.1"
-}

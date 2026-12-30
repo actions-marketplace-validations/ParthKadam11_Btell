@@ -11,8 +11,6 @@ const (
 	VerdictFail Verdict = "FAIL"
 	// VerdictNotEvaluated means the agent/row was not testable or has an unresolved prerequisite.
 	VerdictNotEvaluated Verdict = "NOT-EVALUATED"
-	// VerdictEmitterOff means the exporter was configured off or could not emit the required signal.
-	VerdictEmitterOff Verdict = "EMITTER-OFF"
 	// VerdictCaptureFailed means the capture contained no usable signal and cannot become PASS or FAIL.
 	VerdictCaptureFailed Verdict = "capture-failed"
 )

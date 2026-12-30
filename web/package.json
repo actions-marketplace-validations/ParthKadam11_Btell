@@ -4,10 +4,13 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "predev": "node ../scripts/build_wasm.mjs",
     "dev": "vite",
+    "prebuild": "node ../scripts/build_wasm.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "parity": "tsx ../scripts/browser_parity.mjs"
+    "preparity": "node ../scripts/build_wasm.mjs",
+    "parity": "node ../scripts/parity.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

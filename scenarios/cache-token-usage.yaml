@@ -1,5 +1,0 @@
-id: cache-token-usage
-goal: assess cached versus uncached token accounting
-model_script:
-  - text: use cached context
-timeout_s: 60

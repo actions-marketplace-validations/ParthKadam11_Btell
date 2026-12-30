@@ -2,6 +2,6 @@
 
 
 Changes    +0 -0
-Duration   0s
-Tokens     ↑ 10 (6 cached) • ↓ 1
-Resume     copilot --resume=00b24617-e45d-4548-ae86-e069ea962490 --allow-all-tools --disable-builtin-mcps
+Duration   2s
+Tokens     ↑ 2.7k (1.6k cached) • ↓ 550
+Resume     copilot --resume=b0c08466-523c-4f88-8312-b066c94ca9f1 --allow-all-tools --disable-builtin-mcps

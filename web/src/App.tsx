@@ -52,7 +52,7 @@ function readFilters() {
   return {
     query: params.get("q") ?? "",
     agent: params.get("agent") ?? "all",
-    category: params.get("category") ?? "all",
+    category: categories.some((item) => item.title === params.get("category")) ? params.get("category")! : "all",
     verdict: (allVerdicts.includes(result as Verdict) ? result : "all") as "all" | Verdict,
     scope: (["different", "shared", "mandatory"].includes(scope) ? scope : "all") as Scope,
     view: (params.get("view") === "list" ? "list" : "compare") as "compare" | "list",
@@ -65,7 +65,7 @@ function readMandatory() {
   if (value === null) {
     try { value = localStorage.getItem("btell-mandatory"); } catch { /* Storage may be unavailable. */ }
   }
-  return [...new Set((value ?? "").split(",").filter(Boolean))];
+  return [...new Set((value ?? "").split(",").filter((check) => check in guides))];
 }
 
 function App() {
@@ -86,7 +86,7 @@ function App() {
   const [query, setQuery] = useState(initial.query);
   const [view, setView] = useState<"compare" | "list">(initial.view);
   const [selected, setSelected] = useState<MatrixRow | null>(null);
-  useEffect(() => { document.title = "Btell · What we found on the four biggest agents"; }, []);
+  useEffect(() => { document.title = "Btell · Results for four coding agents"; }, []);
   const searchRef = useRef<HTMLInputElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
 
@@ -222,7 +222,7 @@ function App() {
 
   const hasFilters = agent !== "all" || category !== "all" || verdict !== "all" || scope !== "all" || query.trim() !== "";
   const ready = !loading && !error;
-  const unresolved = rows.filter((row) => row.verdict !== "PASS" && row.verdict !== "FAIL").length;
+  const unresolved = rows.filter((row) => row.verdict === "capture-failed").length;
 
   function clearFilters() {
     setAgent("all");
@@ -281,8 +281,8 @@ function App() {
 
   return (
     <Page current="matrix">
-      <PageIntro title="What we found on the four biggest agents">
-        Each result names the record, attribute, and count that decided it. Select a result for the captured fields.
+      <PageIntro title="Results for four coding agents">
+        Each agent ran five scripted tests against a local model, with detailed telemetry turned on. Select a result to see the records that decided it.
       </PageIntro>
         {loading && (
           <div className="loading-state" role="status">
@@ -438,12 +438,12 @@ function App() {
                 <span className="small-note" role="status">{shareStatus}</span>
               </div>
               <p className="results-explanation">
-                <strong>Passed</strong> means the test found the expected data. <strong>Gap found</strong> means the recorded data did not meet the check.
-                Use the checkboxes to mark the checks your team requires.
+                <strong>Passed</strong> means the recorded data met the check. <strong>Gap found</strong> means it did not. <strong>Not scored</strong> means the check did not apply.
+                Use the checkboxes to mark the checks your team requires. <button type="button" className="text-button" onClick={() => setPanel("coverage")}>Read the limits of these tests</button>
               </p>
 
               <p className="sr-only" aria-live="polite">{filtered.length} {filtered.length === 1 ? "result" : "results"}</p>
-              {unresolved > 0 && <p className="unresolved">{unresolved} unresolved {unresolved === 1 ? "result" : "results"}</p>}
+              {unresolved > 0 && <p className="unresolved">{unresolved} {unresolved === 1 ? "result has" : "results have"} no usable capture</p>}
 
               {filtered.length === 0 ? (
                 <div className="state-panel empty-state">
@@ -462,7 +462,9 @@ function App() {
                         <th scope="col" className="check-column"><span className="table-agent">Check</span></th>
                         {visibleAgents.map((name) => {
                           const agentRows = rows.filter((row) => row.agent === name);
-                          const required = agentRows.filter((row) => mandatory.includes(row.check));
+                          const chosen = agentRows.filter((row) => mandatory.includes(row.check));
+                          const required = chosen.filter((row) => row.verdict !== "NOT-EVALUATED");
+                          const skipped = chosen.length - required.length;
                           const passed = required.filter((row) => row.verdict === "PASS").length;
                           return (
                             <th scope="col" key={name}>
@@ -472,6 +474,7 @@ function App() {
                                 {required.length > 0 && <span className={passed === required.length ? "required-pass" : "required-fail"}>
                                   {passed} of {required.length} required checks passed
                                 </span>}
+                                {skipped > 0 && <span>{skipped} not scored</span>}
                               </span>
                             </th>
                           );
@@ -492,8 +495,7 @@ function App() {
                                 <div>
                                   {checkTitle(check)}
                                   {sharedGaps.has(check) && <span className="check-note">All agents failed</span>}
-                                  {["resolved-command-not-template", "tool-success-did-nothing", "emitter-off-empty"].includes(check) &&
-                                    <span className="check-note">Depends on your needs</span>}
+                                  {check === "cost-source-unmarked" && <span className="check-note">Only when cost is reported</span>}
                                 </div>
                               </div>
                             </th>
@@ -538,7 +540,7 @@ function App() {
                                     <button type="button" className="mobile-result" key={name} onClick={() => openRow(row)}>
                                       <span className="mobile-agent">{agentName(name)}</span>
                                       <VerdictBadge verdict={row.verdict} />
-                                      {row.reason && <span className="mobile-reason">{row.reason}</span>}
+                                      {row.reason && <span className="mobile-reason">{finding(row)}</span>}
                                     </button>
                                   );
                                 })}
@@ -561,7 +563,7 @@ function App() {
                             <button type="button" className="list-row" onClick={() => openRow(row)}>
                               <span className="list-main">
                                 <span className="list-title">{checkTitle(row.check)}</span>
-                                <span className="list-impact">{row.reason || finding(row)}</span>
+                                <span className="list-impact">{finding(row)}</span>
                               </span>
                               <span className="list-agent">{agentName(row.agent)}</span>
                               <span className="list-status"><VerdictBadge verdict={row.verdict} /></span>

@@ -1,6 +1,6 @@
 # Verification of the 4 sources cited in agent-telemetry-matrix-spec.md (§1 and §12)
 
-Spec checked: `C:\Users\swati\Downloads\agent-telemetry-matrix-spec.md` — §1 (lines 11–16) and §12 (lines 181–184). Verification date: 2026-12-27. All 4 URLs below were fetched directly (HTTP fetch / GitHub API / PDF download-and-extract), not via search snippets.
+Spec checked: `agent-telemetry-matrix-spec.md` — §1 (lines 11–16) and §12 (lines 181–184). Verification date: 2026-12-27. All 4 URLs below were fetched directly (HTTP fetch / GitHub API / PDF download-and-extract), not via search snippets.
 
 ## Q1: Does each source exist at a real URL — exact URL, title, date, authors/org?
 

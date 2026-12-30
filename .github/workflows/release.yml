@@ -34,7 +34,7 @@ jobs:
             if [ "$os" = "windows" ]; then suffix=".exe"; fi
             out="dist/btell-${version}-${os}-${arch}"
             mkdir -p "$out"
-            GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$out/btell${suffix}" ./cmd/btell
+            GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.productVersion=${version#v}" -o "$out/btell${suffix}" ./cmd/btell
             if [ "$os" = "windows" ]; then
               (cd dist && zip -r "btell-${version}-${os}-${arch}.zip" "btell-${version}-${os}-${arch}")
             else

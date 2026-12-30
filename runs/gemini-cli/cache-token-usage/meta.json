@@ -1,0 +1,80 @@
+{
+  "settings": {
+    "GEMINI_TELEMETRY_ENABLED": "true",
+    "GEMINI_TELEMETRY_OTLP_PROTOCOL": "http",
+    "GEMINI_TELEMETRY_USE_COLLECTOR": "true",
+    "GEMINI_TELEMETRY_LOG_PROMPTS": "true",
+    "approval mode": "yolo",
+    "model": "gemini-3.1-pro-preview"
+  },
+  "agent": "gemini-cli",
+  "agent_version": "0.74.1",
+  "scenario": "cache-token-usage",
+  "platform": "win32",
+  "captured_at": "2026-12-29T11:44:59Z",
+  "exit_code": 0,
+  "timed_out": false,
+  "requests": [
+    {
+      "index": 1,
+      "role": "parent",
+      "path": "/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent",
+      "status": 200,
+      "response": {
+        "tool": "run_shell_command",
+        "namespace": "",
+        "args": {
+          "command": "echo btell_usage",
+          "description": "Run scripted telemetry test"
+        }
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 1200,
+        "output": 340,
+        "cache_read": 700
+      },
+      "available_tools": [
+        "update_topic",
+        "list_directory",
+        "read_file",
+        "grep_search",
+        "glob",
+        "replace",
+        "write_file",
+        "web_fetch",
+        "run_shell_command",
+        "list_background_processes",
+        "read_background_output",
+        "google_web_search",
+        "enter_plan_mode",
+        "invoke_agent",
+        "activate_skill"
+      ]
+    },
+    {
+      "index": 2,
+      "role": "parent",
+      "path": "/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent",
+      "status": 200,
+      "response": {
+        "text": "done"
+      },
+      "tool_results": [
+        "{\"id\": \"run_shell_command_1798544691117_0\", \"name\": \"run_shell_command\", \"response\": {\"output\": \"<untrusted_context>\\nOutput: btell_usage\\nProcess Group PGID: 32736\\n</untrusted_context>\"}}"
+      ],
+      "usage": {
+        "input": 1500,
+        "output": 210,
+        "cache_read": 900
+      }
+    }
+  ],
+  "usage_convention": "input includes cache_read",
+  "endpoint": {
+    "command": "echo btell_usage",
+    "files": {},
+    "command_output": []
+  },
+  "redacted_local_identifiers": 46
+}

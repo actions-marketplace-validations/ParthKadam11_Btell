@@ -1,1 +1,0 @@
-{"tool": "audit_workspace", "arguments": {"cmd": "echo marker > decoy.txt"}, "is_error": false, "effect": "none"}

@@ -1,7 +1,7 @@
 id: sub-agent-unlinked
-gap: sub-agent or background work unlinked from originating turn
+gap: sub-agent work is not linked to the work that started it
 source: AAIF PR 71
 applies_to: [span, log]
 assert: |
-  sub-agent and background work must link to originating session and trace
-evidence: child trace id + parent trace id
+  Sub-agent work must be traceable to the work that started it through parent spans or span links, paired parent and child identifiers, the child identifier in the delegating tool result, or a shared turn identifier.
+evidence: sub-agent record + link to the originating work

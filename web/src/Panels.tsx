@@ -68,7 +68,7 @@ function Mandatory({ rows, mandatory, setMandatory, onClose }: Props) {
   const checks = [...new Set(rows.map((row) => row.check))];
   return (
     <>
-      <p className="muted">Select the checks your team needs. Each agent's column will show how many of those checks it passed.</p>
+      <p className="muted">Select the checks your team needs. Each agent's column will show how many of those checks it passed. Checks that were not scored are left out of that count.</p>
       <div className="panel-actions">
         {Object.values(presets).map((preset) => (
           <Button size="small" key={preset.label}
@@ -161,7 +161,7 @@ function Fields({ rows, agents, reference, onOpen }: Props) {
                             <strong>{group.name}</strong>
                             {group.fields.map((field) => <code key={field}>{field}</code>)}
                           </span>
-                        )) : <span className="muted">{row.check === "emitter-off-empty" ? "No telemetry emitted" : "No recorded fields"}</span>}
+                        )) : <span className="muted">{row.check === "cost-source-unmarked" ? "No cost reported" : "No recorded fields"}</span>}
                       </button>
                     </td>
                   );
@@ -366,7 +366,7 @@ function Coverage({ rows, agents, reference }: Props) {
     const logs = new Set<string>();
     for (const row of rows) {
       const detail = reference?.current[keyOf(row)]?.detail;
-      if (!detail || row.check === "emitter-off-empty") continue;
+      if (!detail || row.verdict !== "PASS") continue;
       const config = collectorConfig(row, detail);
       let target: Set<string> | null = null;
       for (const line of config.split("\n")) {
@@ -378,7 +378,7 @@ function Coverage({ rows, agents, reference }: Props) {
     }
     const config = [
       "# Requires OpenTelemetry Collector Contrib.",
-      "receivers:", "  otlp:", "    protocols:", "      http:", "        endpoint: 0.0.0.0:4318",
+      "receivers:", "  otlp:", "    protocols:", "      http:", "        endpoint: localhost:4318",
       "processors:", "  transform:", "    error_mode: ignore",
       "    trace_statements:", "      - context: span", "        statements:", ...traces,
       "    log_statements:", "      - context: log", "        statements:", ...logs,
@@ -398,10 +398,23 @@ function Coverage({ rows, agents, reference }: Props) {
           const version = rows.find((row) => row.agent === agent)?.agent_version;
           return `${agentName(agent)} ${version ?? ""}`.trim();
         }).join(" · ")}</p>
-        <p className="muted">The collector configuration gives equivalent data from these agents a common set of field names.</p>
+        <p className="muted">This example collector configuration copies fields from these agents to a shared set of btell.* names. Check it against your own data before relying on it.</p>
         <div><Button size="small" onClick={exportCollector}>
           <Download size={15} aria-hidden="true" />Download collector configuration
         </Button></div>
+      </section>
+      <section className="panel-section">
+        <h3>Limits of these tests</h3>
+        <ul className="limits-list">
+          <li>Each result describes one agent version, one operating system, and one set of settings.</li>
+          <li>A local model returned scripted responses. Agents used their custom-endpoint or bring-your-own-key mode, which can behave differently from a signed-in account.</li>
+          <li>Runs were non-interactive, so approvals given by a person are not covered.</li>
+          <li>Detailed telemetry and content capture were turned on. Default settings usually record less.</li>
+          <li>Most checks are based on gaps described in an open AAIF working group proposal. The exact pass rules are Btell's own, and the OpenTelemetry GenAI conventions are still in development.</li>
+        </ul>
+        <a className="inline-link" href="https://github.com/ParthKadam11/Btell#limitations" target="_blank" rel="noreferrer">
+          Read the full limitations<ArrowUpRight size={14} aria-hidden="true" />
+        </a>
       </section>
       <section className="panel-section">
         <h3>Agents not yet tested</h3>
@@ -414,7 +427,7 @@ function Coverage({ rows, agents, reference }: Props) {
       </section>
       <section className="panel-section">
         <h3>Inspect your own telemetry</h3>
-        <p className="muted">Drop an OpenTelemetry file on the <a href={import.meta.env.BASE_URL}>home page</a>. The file stays in your browser, and Btell runs the 13 checks on it.</p>
+        <p className="muted">Drop an OpenTelemetry file on the <a href={import.meta.env.BASE_URL}>home page</a>. The file stays in your browser while Btell runs its checks on it. You can also list the fields in a file here.</p>
         <label className="file-input">
           <span className="sr-only">OpenTelemetry file</span>
           <input type="file" accept=".json,.jsonl,.ndjson,.txt,application/json" onChange={(event) => {

@@ -1,7 +1,0 @@
-id: tool-success-did-nothing
-gap: tool call reports success when tool did nothing
-source: Origin 2026
-applies_to: [span, log]
-assert: |
-  tool success status must correspond to an independent effect record
-evidence: tool span status + endpoint or MCP effect record

@@ -4,6 +4,8 @@ linters:
   default: all
   disable:
     - cyclop
+    - exhaustruct
+    - exhaustruct_v5
     - funlen
     - gochecknoglobals
     - gochecknoinits

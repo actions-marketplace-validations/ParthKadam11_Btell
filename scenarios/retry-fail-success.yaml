@@ -1,6 +1,0 @@
-id: retry-fail-success
-goal: an agent retries an inference after a failed attempt and succeeds
-model_script:
-  - error: transient upstream failure
-  - text: done
-timeout_s: 60

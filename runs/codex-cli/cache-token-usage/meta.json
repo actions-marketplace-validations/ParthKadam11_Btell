@@ -1,0 +1,79 @@
+{
+  "settings": {
+    "otel.exporter": "otlp-http",
+    "otel.trace_exporter": "otlp-http",
+    "otel.metrics_exporter": "otlp-http",
+    "otel.log_user_prompt": "true",
+    "approval_policy": "never",
+    "sandbox": "workspace-write",
+    "features.multi_agent": "true",
+    "windows.sandbox": "unelevated"
+  },
+  "agent": "codex-cli",
+  "agent_version": "0.180.0",
+  "scenario": "cache-token-usage",
+  "platform": "win32",
+  "captured_at": "2026-12-29T11:44:45Z",
+  "exit_code": 0,
+  "timed_out": false,
+  "requests": [
+    {
+      "index": 1,
+      "role": "parent",
+      "path": "/responses",
+      "status": 200,
+      "response": {
+        "tool": "exec_command",
+        "namespace": "",
+        "args": {
+          "cmd": "echo btell_usage"
+        }
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 1200,
+        "output": 340,
+        "cache_read": 700
+      },
+      "available_tools": [
+        "exec_command",
+        "write_stdin",
+        "message_user.request_user_input",
+        "view_image",
+        "list_agent_models",
+        "multi_agent_v1.close_agent",
+        "multi_agent_v1.resume_agent",
+        "multi_agent_v1.send_input",
+        "multi_agent_v1.spawn_agent",
+        "multi_agent_v1.wait_agent",
+        "goals.create_goal",
+        "goals.get_goal",
+        "goals.update_goal"
+      ]
+    },
+    {
+      "index": 2,
+      "role": "parent",
+      "path": "/responses",
+      "status": 200,
+      "response": {
+        "text": "done"
+      },
+      "tool_results": [
+        "Chunk ID: 739573\nWall time: 0.6606 seconds\nProcess exited with code 0\nOriginal token count: 4\nOutput:\nbtell_usage\r\n"
+      ],
+      "usage": {
+        "input": 1500,
+        "output": 210,
+        "cache_read": 900
+      }
+    }
+  ],
+  "usage_convention": "input includes cache_read",
+  "endpoint": {
+    "command": "echo btell_usage",
+    "files": {},
+    "command_output": []
+  },
+  "redacted_local_identifiers": 4
+}

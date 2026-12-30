@@ -1,0 +1,5 @@
+ ✗ Shell Run scr… Permission to run this tool was denied due to the following rules: `shell(echo:*)`
+   echo btell_denied_marker
+
+done
+
